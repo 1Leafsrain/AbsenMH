@@ -5,7 +5,7 @@ import { actor, Auth, type AuthContext, Roles, tenant } from '../auth/context.js
 import { text } from '../common/schemas.js';
 import { Db } from '../database/db.js';
 
-const profileSchema = z.strictObject({ name: text().optional(), address: text(300).optional() });
+const profileSchema = z.strictObject({ name: text().optional(), address: text(300).optional(), motto: text(200).optional() });
 
 @Controller('school')
 export class SchoolController {

@@ -21,7 +21,7 @@ export default function Platform() {
       <Status loading={loading} error={error} />
       <ul className="grid gap-2">
         {data?.map((school) => (
-          <li key={school.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+          <li key={school.id} className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-3 shadow-sm">
             <span className="mr-auto">
               <b>{school.name}</b> <span className="text-sm text-muted-foreground">{school.code} · {statusLabel[school.status]}</span>
             </span>

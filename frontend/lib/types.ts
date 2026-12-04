@@ -61,6 +61,7 @@ export interface School {
   code: string;
   name: string;
   address: string | null;
+  motto: string | null;
   status: 'ACTIVE' | 'SUSPENDED';
 }
 export interface Guardian {

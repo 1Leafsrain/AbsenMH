@@ -27,6 +27,7 @@ export default function Students() {
         type="search"
         aria-label="Cari nama atau NIS"
         placeholder="Cari nama atau NIS"
+        className="bg-card"
         value={search}
         onChange={(event) => {
           setSearch(event.target.value);
@@ -35,28 +36,30 @@ export default function Students() {
       />
       <Status loading={loading} error={error} empty={data?.length === 0 ? 'Tidak ada siswa.' : undefined} />
       {!!data?.length && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>NIS</TableHead>
-              <TableHead>Nama</TableHead>
-              <TableHead>Kelas</TableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.map((student) => (
-              <TableRow key={student.id}>
-                <TableCell>{student.studentNumber}</TableCell>
-                <TableCell>
-                  <Link className="underline" href={`/siswa/${student.id}`}>{student.fullName}</Link>
-                </TableCell>
-                <TableCell>{student.currentClass?.name ?? '-'}</TableCell>
-                <TableCell><Badge variant="secondary">{statusLabel[student.status]}</Badge></TableCell>
+        <div className="rounded-2xl border bg-card p-2 shadow-sm">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>NIS</TableHead>
+                <TableHead>Nama</TableHead>
+                <TableHead>Kelas</TableHead>
+                <TableHead>Status</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {data.map((student) => (
+                <TableRow key={student.id}>
+                  <TableCell>{student.studentNumber}</TableCell>
+                  <TableCell>
+                    <Link className="font-medium text-primary hover:underline" href={`/siswa/${student.id}`}>{student.fullName}</Link>
+                  </TableCell>
+                  <TableCell>{student.currentClass?.name ?? '-'}</TableCell>
+                  <TableCell><Badge variant="secondary">{statusLabel[student.status]}</Badge></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
       <div className="flex gap-2">
         <Button variant="outline" disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>Sebelumnya</Button>

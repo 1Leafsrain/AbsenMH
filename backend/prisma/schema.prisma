@@ -47,6 +47,7 @@ model School {
   code      String       @unique
   name      String
   address   String?
+  motto     String?
   timezone  String       @default("Asia/Jakarta")
   status    SchoolStatus @default(ACTIVE)
   createdAt DateTime     @default(now()) @map("created_at")

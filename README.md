@@ -12,6 +12,8 @@ Platform manajemen sekolah multi-tenant dengan target awal 10.000 siswa. Nama pr
 - Guru: melihat kelas dan siswa perwaliannya. Siswa: profil sendiri. Orang tua/wali: data anaknya.
 - Isolasi antar sekolah di API dan di PostgreSQL (Row Level Security), dengan tes otomatis.
 
+- Tampilan mengikuti desain "Absensi MH": sidebar, banner, dan dashboard per peran. Menu dan kartu yang fiturnya belum dibuat ditandai "Segera hadir" ([status fitur](docs/requirements/absensi-mh.md)).
+
 ## Yang belum ada
 
 Lupa/reset kata sandi, MFA, impor siswa, pengaturan dan modul sekolah, undangan akun lintas sekolah, memilih wali yang sudah ada dari UI, tes end-to-end (Playwright), CI, load test (k6), deployment, serta RFID/absensi, CBT, nilai, keuangan, dan modul lainnya. Rinciannya di [docs/requirements](docs/requirements/README.md).
@@ -68,7 +70,9 @@ Data sintetis, hanya untuk lokal. Kata sandinya sama untuk semua akun: nilai `SE
 | Siswa | `siswa@nusantara.test` | `siswa@harapan.test` |
 | Orang tua/wali | `ortu@nusantara.test` | `ortu@harapan.test` |
 
-Super Admin: `superadmin@contoh.test`.
+Super Admin: `superadmin@contoh.test`. Sekolah contoh untuk desain, SMK As-Salafiyah Cirebon (siswanya sintetis), memakai akhiran `@salafiyah.test`.
+
+Setelah menarik perubahan baru, jalankan lagi `pnpm db:migrate` dan `pnpm db:seed`.
 
 ## Tes dan build
 

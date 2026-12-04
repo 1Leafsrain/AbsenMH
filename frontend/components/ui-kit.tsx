@@ -48,7 +48,7 @@ export function Select({ label, children, ...props }: { label: string } & Compon
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <select id={id} className="h-8 rounded-lg border border-input bg-background px-2 text-sm" {...props}>
+      <select id={id} className="h-8 rounded-lg border border-input bg-card px-2 text-sm" {...props}>
         {children}
       </select>
     </div>

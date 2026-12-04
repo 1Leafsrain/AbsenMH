@@ -18,26 +18,28 @@ export default function Classes() {
       <PageTitle title="Kelas" />
       <Status loading={classes.loading} error={classes.error} empty={classes.data?.length === 0 ? 'Belum ada kelas.' : undefined} />
       {!!classes.data?.length && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Kelas</TableHead>
-              <TableHead>Tahun ajaran</TableHead>
-              <TableHead>Wali kelas</TableHead>
-              <TableHead>Siswa</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {classes.data.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell><Link className="underline" href={`/kelas/${item.id}`}>{item.name}</Link></TableCell>
-                <TableCell>{item.academicYear.name}{item.academicYear.isActive ? ' (aktif)' : ''}</TableCell>
-                <TableCell>{item.homeroomTeacher?.fullName ?? '-'}</TableCell>
-                <TableCell>{item.studentCount}</TableCell>
+        <div className="rounded-2xl border bg-card p-2 shadow-sm">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Kelas</TableHead>
+                <TableHead>Tahun ajaran</TableHead>
+                <TableHead>Wali kelas</TableHead>
+                <TableHead>Siswa</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {classes.data.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell><Link className="font-medium text-primary hover:underline" href={`/kelas/${item.id}`}>{item.name}</Link></TableCell>
+                  <TableCell>{item.academicYear.name}{item.academicYear.isActive ? ' (aktif)' : ''}</TableCell>
+                  <TableCell>{item.homeroomTeacher?.fullName ?? '-'}</TableCell>
+                  <TableCell>{item.studentCount}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
       {admin && (
         <>

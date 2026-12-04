@@ -15,13 +15,25 @@ export async function seedPlatformAdmin(db: Db, email: string, password: string)
 
 export async function seedSchool(
   db: Db,
-  input: { code: string; name: string; domain: string; password: string; students: string[] },
+  input: {
+    code: string;
+    name: string;
+    domain: string;
+    password: string;
+    students: string[];
+    motto?: string;
+    /** Two class names; the first one gets the homeroom teacher. */
+    classNames?: [string, string];
+  },
 ) {
   const existing = await db.global.school.findUnique({ where: { code: input.code } });
   if (existing) return null;
+  const [firstClass, secondClass] = input.classNames ?? ['10-A', '10-B'];
 
   return db.run({}, async (tx) => {
-    const school = await tx.school.create({ data: { code: input.code, name: input.name, address: 'Alamat contoh' } });
+    const school = await tx.school.create({
+      data: { code: input.code, name: input.name, address: 'Alamat contoh', motto: input.motto },
+    });
     const schoolId = school.id;
     await setScope(tx, { schoolId });
     const login = (role: Role, name: string, fullName: string) =>
@@ -39,9 +51,9 @@ export async function seedSchool(
       data: { schoolId, name: '2026/2027', startDate: new Date('2026-07-13'), endDate: new Date('2027-06-19'), isActive: true },
     });
     const homeroom = await tx.schoolClass.create({
-      data: { schoolId, academicYearId: year.id, name: '10-A', gradeLevel: 10, homeroomTeacherId: teacher.id },
+      data: { schoolId, academicYearId: year.id, name: firstClass, gradeLevel: 10, homeroomTeacherId: teacher.id },
     });
-    const other = await tx.schoolClass.create({ data: { schoolId, academicYearId: year.id, name: '10-B', gradeLevel: 10 } });
+    const other = await tx.schoolClass.create({ data: { schoolId, academicYearId: year.id, name: secondClass, gradeLevel: 10 } });
     const guardian = await tx.guardian.create({
       data: { schoolId, userId: guardianUser, fullName: 'Bapak Wali Contoh', phone: '0800 0000 0000' },
     });

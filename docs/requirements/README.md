@@ -2,6 +2,8 @@
 
 Sumber utama: dokumen "Technical Architecture & SRS - School Platform" (PDF, tidak disimpan di repositori). Salinan yang diterima mulai dari bagian 5; **bagian 1-4 tidak ada** dan perlu diminta. Kebutuhan belum divalidasi dengan sekolah.
 
+Desain tampilan dan daftar fitur dari "Absensi MH.pdf": [absensi-mh.md](absensi-mh.md).
+
 ## Diketahui
 
 - Target awal 10.000 siswa, banyak sekolah (multi-tenant).

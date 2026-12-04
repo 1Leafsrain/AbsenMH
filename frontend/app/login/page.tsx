@@ -1,5 +1,6 @@
 'use client';
 
+import { Banner } from '@/components/dashboard-ui';
 import { Field, Form, Panel } from '@/components/ui-kit';
 import { api } from '@/lib/api';
 
@@ -10,11 +11,8 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 px-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Sistem Informasi Sekolah</h1>
-        <p className="text-sm text-muted-foreground">Masuk untuk melanjutkan.</p>
-      </div>
+    <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-4 px-4 py-8">
+      <Banner greeting="Selamat Datang di" name="Sistem Informasi Sekolah" art={false} />
       <Panel title="Masuk">
         <Form submit="Masuk" onSubmit={login}>
           <div className="grid gap-3 sm:col-span-2">

@@ -6,6 +6,8 @@ const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001';
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // Keep the development badge away from the sign-out button in the sidebar.
+  devIndicators: { position: 'bottom-right' },
   turbopack: { root: join(dirname(fileURLToPath(import.meta.url)), '..') },
   // Same-origin proxy: the browser only talks to the web app, so the session cookie stays first-party.
   async rewrites() {

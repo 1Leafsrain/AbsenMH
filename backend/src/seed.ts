@@ -21,5 +21,15 @@ await seedSchool(db, {
   password,
   students: ['Siswa Contoh Gita', 'Siswa Contoh Hadi', 'Siswa Contoh Intan', 'Siswa Contoh Joko'],
 });
+// School used by the UI design reference. Students are synthetic.
+await seedSchool(db, {
+  code: 'SKAS',
+  name: 'SMK As-Salafiyah Cirebon',
+  domain: 'salafiyah.test',
+  password,
+  motto: 'Taat, Tangguh, Tepat Waktu, Tepat Janji, Teliti, Tenang, dan Tekun Belajar',
+  classNames: ['X TKJ 1', 'X RPL 1'],
+  students: ['Siswa Contoh Kiki', 'Siswa Contoh Lina', 'Siswa Contoh Mira', 'Siswa Contoh Nanda', 'Siswa Contoh Oki', 'Siswa Contoh Putri'],
+});
 await db.onModuleDestroy();
 console.log('Seed selesai. Kata sandi akun contoh: SEED_PASSWORD di backend/.env');

@@ -117,6 +117,13 @@ describe('API isolation between schools', () => {
     expect(response.status).toBe(400);
   });
 
+  it('lets only an admin change the profile, and only of the own school', async () => {
+    expect((await patch('teacherA', '/school/profile', { motto: 'Diubah guru' })).status).toBe(403);
+    expect((await patch('adminA', '/school/profile', { motto: 'Motto Sekolah A' })).status).toBe(200);
+    expect((await get('studentA', '/school/profile')).body.data.motto).toBe('Motto Sekolah A');
+    expect((await get('adminB', '/school/profile')).body.data.motto).toBeNull();
+  });
+
   it('cannot switch into a membership of someone else', async () => {
     const [membership] = (await get('adminB', '/auth/memberships')).body.data;
     expect((await post('adminA', '/auth/switch-school', { membershipId: membership.id })).status).toBe(404);
