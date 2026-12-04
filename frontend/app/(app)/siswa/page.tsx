@@ -1,0 +1,82 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { useSession } from '@/components/app-shell';
+import { Field, Form, PageTitle, Panel, Status } from '@/components/ui-kit';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { api, useApi } from '@/lib/api';
+import { type Student, statusLabel } from '@/lib/types';
+
+export default function Students() {
+  const admin = useSession().me.membership?.role === 'SCHOOL_ADMIN';
+  const [search, setSearch] = useState('');
+  const [cursors, setCursors] = useState<string[]>([]);
+  const params = new URLSearchParams();
+  if (search) params.set('q', search);
+  if (cursors.length) params.set('cursor', cursors[cursors.length - 1]);
+  const { data, nextCursor, loading, error, reload } = useApi<Student[]>(`/students?${params}`);
+
+  return (
+    <>
+      <PageTitle title="Siswa" description={admin ? 'Seluruh siswa sekolah ini.' : 'Siswa di kelas perwalian Anda.'} />
+      <Input
+        type="search"
+        aria-label="Cari nama atau NIS"
+        placeholder="Cari nama atau NIS"
+        value={search}
+        onChange={(event) => {
+          setSearch(event.target.value);
+          setCursors([]);
+        }}
+      />
+      <Status loading={loading} error={error} empty={data?.length === 0 ? 'Tidak ada siswa.' : undefined} />
+      {!!data?.length && (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>NIS</TableHead>
+              <TableHead>Nama</TableHead>
+              <TableHead>Kelas</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.map((student) => (
+              <TableRow key={student.id}>
+                <TableCell>{student.studentNumber}</TableCell>
+                <TableCell>
+                  <Link className="underline" href={`/siswa/${student.id}`}>{student.fullName}</Link>
+                </TableCell>
+                <TableCell>{student.currentClass?.name ?? '-'}</TableCell>
+                <TableCell><Badge variant="secondary">{statusLabel[student.status]}</Badge></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <div className="flex gap-2">
+        <Button variant="outline" disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>Sebelumnya</Button>
+        <Button variant="outline" disabled={!nextCursor} onClick={() => nextCursor && setCursors([...cursors, nextCursor])}>Berikutnya</Button>
+      </div>
+      {admin && (
+        <Panel title="Tambah siswa">
+          <Form
+            submit="Simpan siswa"
+            onSubmit={async (values) => {
+              await api('/students', { method: 'POST', body: values });
+              reload();
+            }}
+          >
+            <Field label="NIS" name="studentNumber" required maxLength={30} />
+            <Field label="Nama lengkap" name="fullName" required maxLength={150} />
+            <Field label="Tanggal lahir (opsional)" name="birthDate" type="date" />
+          </Form>
+        </Panel>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,85 @@
+'use client';
+
+import Link from 'next/link';
+import { useSession } from '@/components/app-shell';
+import { Field, Form, PageTitle, Panel, Select, Status } from '@/components/ui-kit';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { api, useApi } from '@/lib/api';
+import type { AcademicYear, SchoolClass, Teacher } from '@/lib/types';
+
+export default function Classes() {
+  const admin = useSession().me.membership?.role === 'SCHOOL_ADMIN';
+  const classes = useApi<SchoolClass[]>('/classes');
+  const years = useApi<AcademicYear[]>('/academic-years');
+  const teachers = useApi<Teacher[]>(admin ? '/teachers' : null);
+
+  return (
+    <>
+      <PageTitle title="Kelas" />
+      <Status loading={classes.loading} error={classes.error} empty={classes.data?.length === 0 ? 'Belum ada kelas.' : undefined} />
+      {!!classes.data?.length && (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Kelas</TableHead>
+              <TableHead>Tahun ajaran</TableHead>
+              <TableHead>Wali kelas</TableHead>
+              <TableHead>Siswa</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {classes.data.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell><Link className="underline" href={`/kelas/${item.id}`}>{item.name}</Link></TableCell>
+                <TableCell>{item.academicYear.name}{item.academicYear.isActive ? ' (aktif)' : ''}</TableCell>
+                <TableCell>{item.homeroomTeacher?.fullName ?? '-'}</TableCell>
+                <TableCell>{item.studentCount}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {admin && (
+        <>
+          <Panel title="Tambah kelas">
+            <Form
+              submit="Simpan kelas"
+              onSubmit={async ({ gradeLevel, ...values }) => {
+                await api('/classes', { method: 'POST', body: { ...values, gradeLevel: Number(gradeLevel) } });
+                classes.reload();
+              }}
+            >
+              <Field label="Nama kelas" name="name" required placeholder="10-C" />
+              <Field label="Tingkat (1-12)" name="gradeLevel" type="number" min={1} max={12} required />
+              <Select label="Tahun ajaran" name="academicYearId" required>
+                {years.data?.map((year) => <option key={year.id} value={year.id}>{year.name}</option>)}
+              </Select>
+              <Select label="Wali kelas (opsional)" name="homeroomTeacherId">
+                <option value="">-</option>
+                {teachers.data?.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>)}
+              </Select>
+            </Form>
+          </Panel>
+          <Panel title="Tambah tahun ajaran">
+            <Form
+              submit="Simpan tahun ajaran"
+              onSubmit={async ({ isActive, ...values }) => {
+                await api('/academic-years', { method: 'POST', body: { ...values, isActive: isActive === 'yes' } });
+                years.reload();
+                classes.reload();
+              }}
+            >
+              <Field label="Nama" name="name" required placeholder="2027/2028" />
+              <Select label="Jadikan aktif" name="isActive">
+                <option value="no">Tidak</option>
+                <option value="yes">Ya</option>
+              </Select>
+              <Field label="Mulai" name="startDate" type="date" required />
+              <Field label="Selesai" name="endDate" type="date" required />
+            </Form>
+          </Panel>
+        </>
+      )}
+    </>
+  );
+}

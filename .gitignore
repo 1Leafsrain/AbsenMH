@@ -1,0 +1,66 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+dist-seed/
+build/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+secrets/
+
+# Generated Prisma client
+generated/
+
+# Tests
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+.playwright-cli/
+auth.json
+**/.auth/
+k6-results/
+
+# Data that must never be committed
+*.sql.gz
+*.dump
+*.bak
+backups/
+data-exports/
+*.sqlite
+*.db
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.vs/
+Thumbs.db
+.DS_Store
+
+# Claude Code personal files (project skills ARE committed)
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Infrastructure state
+*.tfstate
+*.tfstate.*
+.terraform/

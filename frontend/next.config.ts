@@ -1,0 +1,28 @@
+import type { NextConfig } from 'next';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001';
+
+const config: NextConfig = {
+  poweredByHeader: false,
+  turbopack: { root: join(dirname(fileURLToPath(import.meta.url)), '..') },
+  // Same-origin proxy: the browser only talks to the web app, so the session cookie stays first-party.
+  async rewrites() {
+    return [{ source: '/api/v1/:path*', destination: `${API_URL}/v1/:path*` }];
+  },
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'same-origin' },
+        ],
+      },
+    ];
+  },
+};
+
+export default config;
