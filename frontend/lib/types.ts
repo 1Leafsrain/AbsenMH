@@ -1,3 +1,5 @@
+import type { FileInfo } from './api';
+
 export type Role = 'SCHOOL_ADMIN' | 'TEACHER' | 'STUDENT' | 'GUARDIAN';
 
 export const roleLabel: Record<Role, string> = {
@@ -34,7 +36,8 @@ export interface Student {
   fullName: string;
   status: 'ACTIVE' | 'GRADUATED' | 'TRANSFERRED' | 'INACTIVE';
   birthDate: string | null;
-  currentClass: { id: string; name: string } | null;
+  photoFileId: string | null;
+  currentClass: { id: string; name: string; major: { name: string } | null } | null;
 }
 export interface SchoolClass {
   id: string;
@@ -42,7 +45,13 @@ export interface SchoolClass {
   gradeLevel: number;
   academicYear: { id: string; name: string; isActive: boolean };
   homeroomTeacher: { id: string; fullName: string } | null;
+  major: { id: string; code: string; name: string } | null;
   studentCount: number;
+}
+export interface Major {
+  id: string;
+  code: string;
+  name: string;
 }
 export interface Teacher {
   id: string;
@@ -70,4 +79,60 @@ export interface Guardian {
   phone: string | null;
   relationship: 'FATHER' | 'MOTHER' | 'OTHER';
   isPrimary: boolean;
+}
+
+export type Audience = 'ALL' | Exclude<Role, 'SCHOOL_ADMIN'>;
+export const audienceLabel: Record<Audience, string> = {
+  ALL: 'Semua',
+  TEACHER: 'Guru',
+  STUDENT: 'Siswa',
+  GUARDIAN: 'Orang tua / wali',
+};
+
+export type EventCategory = 'ACTIVITY' | 'MEETING' | 'EXAM' | 'HOLIDAY';
+export const categoryLabel: Record<EventCategory, string> = {
+  ACTIVITY: 'Kegiatan',
+  MEETING: 'Rapat',
+  EXAM: 'Ujian',
+  HOLIDAY: 'Libur',
+};
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  audience: Audience;
+  important: boolean;
+  createdAt: string;
+  imageFileId: string | null;
+  attachmentFileId: string | null;
+  image: FileInfo | null;
+  attachment: FileInfo | null;
+}
+export interface AgendaEvent {
+  id: string;
+  title: string;
+  description: string | null;
+  location: string | null;
+  category: EventCategory;
+  audience: Audience;
+  startDate: string;
+  endDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  seriesId: string | null;
+  remindDays: number | null;
+  imageFileId: string | null;
+  attachmentFileId: string | null;
+  image: FileInfo | null;
+  attachment: FileInfo | null;
+}
+/** Dashboard overview: only what the signed-in role may see. */
+export interface Bulletin {
+  today: string;
+  agendaToday: number;
+  recentAnnouncements: number;
+  announcements: Announcement[];
+  important: Announcement | null;
+  agenda: AgendaEvent[];
 }

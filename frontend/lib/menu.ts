@@ -1,12 +1,15 @@
 import {
   Archive,
+  ArrowUpFromLine,
+  Bell,
   Book,
   BookOpen,
-  Building2,
   CalendarCheck,
+  CalendarClock,
   CalendarDays,
   ClipboardList,
-  FileCheck,
+  ContactRound,
+  FileQuestion,
   FileText,
   GraduationCap,
   Handshake,
@@ -14,12 +17,17 @@ import {
   IdCard,
   Info,
   Landmark,
+  LayoutGrid,
   Library,
   type LucideIcon,
-  Bell,
+  Megaphone,
   MessageCircle,
   NotebookPen,
+  Printer,
   Settings,
+  ShieldCheck,
+  ShieldHalf,
+  Shapes,
   Star,
   Store,
   UserPlus,
@@ -27,103 +35,191 @@ import {
   Users,
   UsersRound,
   Vote,
+  Wallet,
 } from 'lucide-react';
-import type { Me } from './types';
+import type { Me, Role } from './types';
 
-/** An item without `href` is a feature that does not exist yet. */
 export interface MenuItem {
   label: string;
   icon: LucideIcon;
-  href?: string;
+  href: string;
 }
 export interface MenuSection {
   title?: string;
+  /** Compact rows, used for the lower admin sections. */
+  small?: boolean;
   items: MenuItem[];
 }
 
-const home: MenuSection = { items: [{ label: 'Dashboard', icon: House, href: '/dashboard' }] };
-const soon = (label: string, icon: LucideIcon): MenuItem => ({ label, icon });
+/** Features without a screen yet all open the same "not available" page. */
+export const unbuilt: Record<string, string> = {};
+function soon(label: string, icon: LucideIcon): MenuItem {
+  const slug = label.toLowerCase().replace(/&/g, 'dan').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  unbuilt[slug] = label;
+  return { label, icon, href: `/fitur/${slug}` };
+}
+const item = (label: string, icon: LucideIcon, href: string): MenuItem => ({ label, icon, href });
 
-const admin: MenuSection[] = [
-  home,
-  {
-    title: 'Menu Utama',
-    items: [
-      { label: 'Data Kelas', icon: GraduationCap, href: '/kelas' },
-      { label: 'Data Siswa', icon: Users, href: '/siswa' },
-      { label: 'Data Guru', icon: UsersRound, href: '/guru' },
-      { label: 'Profil Sekolah', icon: Building2, href: '/sekolah' },
-      soon('Info & Data PPDB', UserPlus),
-      soon('Absensi Siswa', CalendarCheck),
-      soon('Data Siswa Akademik & Non Akademik', BookOpen),
-      soon('Jadwal Libur & Agenda', CalendarDays),
-      soon('Kerja Sama Sekolah', Handshake),
-      soon('Bank Soal', ClipboardList),
-      soon('Nilai Ujian', FileCheck),
-      soon('Jadwal Ujian', CalendarDays),
-      soon('Pengaturan Kartu Ujian Siswa', IdCard),
-    ],
-  },
-  { title: 'Database', items: [soon('Arsip Sekolah', Archive), soon('Pemilihan Ketua Digital & Guru Favorit', Vote)] },
-  { title: 'Perpustakaan', items: [soon('e-Book Kelas 3', Book), soon('e-Book Kelas 2', Book), soon('e-Book Kelas 1', Book), soon('e-Kantin', Store)] },
+const home: MenuSection = { items: [item('Dashboard', House, '/dashboard')] };
+const everything = item('Semua Menu', LayoutGrid, '/m');
+
+const sidebars: Record<Role, MenuSection[]> = {
+  SCHOOL_ADMIN: [
+    home,
+    {
+      title: 'Menu Utama',
+      items: [
+        item('Data Kelas', GraduationCap, '/kelas'),
+        item('Data Siswa', Users, '/siswa'),
+        soon('Absensi Siswa', CalendarCheck),
+        item('Data Siswa Akademik & Non Akademik', BookOpen, '/m/data-siswa'),
+        item('Jadwal Libur & Agenda', CalendarDays, '/agenda'),
+        item('Kerja Sama Sekolah', Handshake, '/m/kerja-sama'),
+        item('Bank Soal', FileQuestion, '/m/bank-soal'),
+        item('Nilai Ujian', ShieldCheck, '/m/nilai'),
+        item('Jadwal Ujian', ShieldHalf, '/m/ujian'),
+        item('Pengaturan Untuk Kartu Ujian Siswa', Megaphone, '/m/kartu-ujian'),
+        everything,
+      ],
+    },
+    { title: 'Database', small: true, items: [item('Arsip Sekolah', Archive, '/m/arsip'), item('Pemilihan Ketua Digital dan Guru Favorit', Vote, '/m/pemilihan')] },
+    {
+      title: 'Perpustakaan',
+      small: true,
+      items: [item('e Book Kelas 3', Book, '/m/ebook-12'), item('e Book Kelas 2', Book, '/m/ebook-11'), item('e Book Kelas 1', Book, '/m/ebook-10'), item('e Kantin', Store, '/m/e-kantin')],
+    },
+  ],
+  TEACHER: [
+    home,
+    {
+      title: 'MENU UTAMA',
+      items: [
+        soon('Absensi', Users),
+        item('Ujian Sekolah', FileText, '/m/ujian'),
+        item('Pemilihan', Vote, '/m/pemilihan'),
+        item('E-Perpustakaan', BookOpen, '/m/e-perpus'),
+        item('Informasi Sekolah', Info, '/pengumuman'),
+        everything,
+      ],
+    },
+    { items: [item('Pengaturan', Settings, '/m/akun')] },
+  ],
+  STUDENT: [
+    home,
+    {
+      title: 'MENU UTAMA',
+      items: [
+        item('Profil Siswa', UserRound, '/profil'),
+        soon('Absensi Siswa', ContactRound),
+        item('Jadwal & Agenda', CalendarDays, '/agenda'),
+        item('Ujian Sekolah', GraduationCap, '/m/ujian'),
+        item('Nilai Akademik', GraduationCap, '/m/nilai'),
+        item('Voting Digital', Vote, '/m/pemilihan'),
+        item('E-Perpustakaan', BookOpen, '/m/e-perpus'),
+        item('E-Kantin', Store, '/m/e-kantin'),
+      ],
+    },
+    {
+      title: 'LAYANAN SISWA',
+      items: [
+        item('Materi & Tugas', NotebookPen, '/m/materi'),
+        item('Prestasi Siswa', Star, '/m/prestasi'),
+        item('Ekstrakurikuler', UsersRound, '/m/ekskul'),
+        item('Konseling & Pengaduan', MessageCircle, '/m/konseling'),
+        item('Administrasi', ClipboardList, '/m/keuangan'),
+        item('Notifikasi', Bell, '/m/notifikasi'),
+        item('Pengaturan Akun', Settings, '/m/akun'),
+        everything,
+      ],
+    },
+  ],
+  // The design reference has no parent screens.
+  GUARDIAN: [
+    home,
+    {
+      title: 'MENU UTAMA',
+      items: [
+        soon('Absensi Anak', CalendarCheck),
+        item('Jadwal Pelajaran', CalendarClock, '/m/jadwal'),
+        item('Nilai Anak', ShieldCheck, '/m/nilai'),
+        item('Tagihan', Wallet, '/m/keuangan'),
+        item('Jadwal & Agenda', CalendarDays, '/agenda'),
+        item('Informasi Sekolah', Library, '/pengumuman'),
+        everything,
+      ],
+    },
+  ],
+};
+
+// Quick-access tiles for features that are not built yet.
+soon('Absensi', Users);
+soon('Absensi Siswa', CalendarCheck);
+
+const all: Role[] = ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'GUARDIAN'];
+const staff: Role[] = ['SCHOOL_ADMIN', 'TEACHER'];
+const admin: Role[] = ['SCHOOL_ADMIN'];
+const page = (roles: Role[], label: string, icon: LucideIcon, href: string) => ({ roles, ...item(label, icon, href) });
+
+/** Every working page, for the "Semua Menu" screen. */
+const pages = [
+  page(all, 'Mata Pelajaran', Shapes, '/m/mata-pelajaran'),
+  page(all, 'Jurusan', Shapes, '/m/jurusan'),
+  page(all, 'Jadwal Pelajaran & Mengajar', CalendarClock, '/m/jadwal'),
+  page(all, 'Materi & Tugas', NotebookPen, '/m/materi'),
+  page(staff, 'Modul Mengajar', BookOpen, '/m/modul-mengajar'),
+  page(staff, 'Bank Soal', FileQuestion, '/m/bank-soal'),
+  page(['SCHOOL_ADMIN', 'TEACHER', 'STUDENT'], 'Ujian', FileText, '/m/ujian'),
+  page(all, 'Nilai & Leger', ShieldCheck, '/m/nilai'),
+  page(all, 'Rapor', FileText, '/m/rapor'),
+  page(['SCHOOL_ADMIN', 'STUDENT', 'GUARDIAN'], 'Kartu Ujian', IdCard, '/m/kartu-ujian'),
+  page(staff, 'Data Kelas', GraduationCap, '/kelas'),
+  page(staff, 'Data Siswa', Users, '/siswa'),
+  page(admin, 'Data Guru', UsersRound, '/guru'),
+  page(['STUDENT'], 'Profil Siswa', UserRound, '/profil'),
+  page(all, 'Data Akademik & Non Akademik', ContactRound, '/m/data-siswa'),
+  page(admin, 'Kenaikan Kelas', ArrowUpFromLine, '/m/kenaikan-kelas'),
+  page(staff, 'Cetak Absen', Printer, '/m/cetak-absen'),
+  page(staff, 'WhatsApp Wali', MessageCircle, '/m/whatsapp-wali'),
+  page(admin, 'PPDB', UserPlus, '/m/ppdb'),
+  page(admin, 'Arsip Sekolah', Archive, '/m/arsip'),
+  page(all, 'E-Perpustakaan', Library, '/m/e-perpus'),
+  page(['SCHOOL_ADMIN', 'STUDENT', 'GUARDIAN'], 'Peminjaman Buku', Book, '/m/pinjam-buku'),
+  page(all, 'E-Kantin', Store, '/m/e-kantin'),
+  page(['SCHOOL_ADMIN', 'TEACHER', 'STUDENT'], 'Pesanan Kantin', ClipboardList, '/m/pesanan-kantin'),
+  page(['SCHOOL_ADMIN', 'TEACHER', 'STUDENT'], 'Pemilihan Digital', Vote, '/m/pemilihan'),
+  page(['SCHOOL_ADMIN', 'STUDENT'], 'Konseling & Pengaduan', MessageCircle, '/m/konseling'),
+  page(all, 'Ekstrakurikuler', UsersRound, '/m/ekskul'),
+  page(all, 'Prestasi', Star, '/m/prestasi'),
+  page(all, 'Tata Tertib', Info, '/m/tata-tertib'),
+  page(staff, 'Kerja Sama Sekolah', Handshake, '/m/kerja-sama'),
+  page(['SCHOOL_ADMIN', 'STUDENT', 'GUARDIAN'], 'Keuangan', Wallet, '/m/keuangan'),
+  page(all, 'Pengumuman', Megaphone, '/pengumuman'),
+  page(all, 'Agenda Sekolah', CalendarDays, '/agenda'),
+  page(admin, 'Profil Sekolah', Landmark, '/sekolah'),
+  page(all, 'Notifikasi', Bell, '/m/notifikasi'),
+  page(all, 'Pengaturan Akun', Settings, '/m/akun'),
 ];
 
-const teacher: MenuSection[] = [
-  home,
-  {
-    title: 'Menu Utama',
-    items: [
-      { label: 'Data Kelas', icon: GraduationCap, href: '/kelas' },
-      { label: 'Data Siswa', icon: Users, href: '/siswa' },
-      soon('Absensi', CalendarCheck),
-      soon('Ujian Sekolah', FileText),
-      soon('Pemilihan', Vote),
-      soon('E-Perpustakaan', Library),
-      soon('Informasi Sekolah', Info),
-    ],
-  },
-  { items: [soon('Pengaturan', Settings)] },
-];
-
-const student: MenuSection[] = [
-  home,
-  {
-    title: 'Menu Utama',
-    items: [
-      { label: 'Profil Siswa', icon: UserRound, href: '/profil' },
-      soon('Absensi Siswa', CalendarCheck),
-      soon('Jadwal & Agenda', CalendarDays),
-      soon('Ujian Sekolah', FileText),
-      soon('Nilai Akademik', GraduationCap),
-      soon('Voting Digital', Vote),
-      soon('E-Perpustakaan', Library),
-      soon('E-Kantin', Store),
-    ],
-  },
-  {
-    title: 'Layanan Siswa',
-    items: [
-      soon('Materi & Tugas', NotebookPen),
-      soon('Prestasi Siswa', Star),
-      soon('Ekstrakurikuler', UsersRound),
-      soon('Konseling & Pengaduan', MessageCircle),
-      soon('Administrasi', ClipboardList),
-      soon('Notifikasi', Bell),
-      soon('Pengaturan Akun', Settings),
-    ],
-  },
-];
-
-// The design reference has no parent screens yet.
-const guardian: MenuSection[] = [
-  home,
-  { title: 'Menu Utama', items: [soon('Absensi Anak', CalendarCheck), soon('Jadwal & Agenda', CalendarDays), soon('Informasi Sekolah', Info)] },
-];
+export const allPages = (role?: Role): MenuItem[] =>
+  role ? pages.filter((entry) => entry.roles.includes(role)) : [item('Pengaturan Akun', Settings, '/m/akun')];
 
 /** Navigation is convenience only; the API enforces every permission. */
 export function menuFor(me: Me): MenuSection[] {
-  const role = me.membership?.role;
-  const sections = role === 'SCHOOL_ADMIN' ? admin : role === 'TEACHER' ? teacher : role === 'STUDENT' ? student : role === 'GUARDIAN' ? guardian : [home];
+  const sections = me.membership ? sidebars[me.membership.role] : [home];
   if (!me.isPlatformAdmin) return sections;
-  return [...sections, { title: 'Platform', items: [{ label: 'Daftar Sekolah', icon: Landmark, href: '/platform' }] }];
+  return [...sections, { title: 'Platform', items: [item('Daftar Sekolah', Landmark, '/platform')] }];
+}
+
+/** Working pages that the design does not list in the sidebar; they live in the account menu. */
+export function accountLinks(role?: Role): MenuItem[] {
+  const account = item('Pengaturan Akun', Settings, '/m/akun');
+  if (!role) return [account];
+  const announcements = item('Pengumuman', Megaphone, '/pengumuman');
+  const own: Record<Role, MenuItem[]> = {
+    SCHOOL_ADMIN: [announcements, item('Data Guru', UsersRound, '/guru'), item('Profil Sekolah', Landmark, '/sekolah')],
+    TEACHER: [item('Agenda Sekolah', CalendarDays, '/agenda'), item('Data Kelas', GraduationCap, '/kelas'), item('Data Siswa', Users, '/siswa')],
+    STUDENT: [announcements],
+    GUARDIAN: [],
+  };
+  return [everything, ...own[role], account];
 }

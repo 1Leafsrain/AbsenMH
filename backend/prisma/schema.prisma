@@ -42,6 +42,21 @@ enum Relationship {
   OTHER
 }
 
+/// Who may read an announcement or agenda entry. Administrators always see everything.
+enum Audience {
+  ALL
+  TEACHER
+  STUDENT
+  GUARDIAN
+}
+
+enum EventCategory {
+  ACTIVITY
+  MEETING
+  EXAM
+  HOLIDAY
+}
+
 model School {
   id        String       @id @default(uuid()) @db.Uuid
   code      String       @unique
@@ -57,6 +72,40 @@ model School {
   guardians     Guardian[]
   teachers      Teacher[]
   academicYears AcademicYear[]
+  announcements Announcement[]
+  agendaEvents  AgendaEvent[]
+
+  subjects          Subject[]
+  lessons           Lesson[]
+  materials         Material[]
+  questions         Question[]
+  exams             Exam[]
+  grades            Grade[]
+  settings          SchoolSetting?
+  studentRecords    StudentRecord[]
+  applicants        Applicant[]
+  archiveDocuments  ArchiveDocument[]
+  books             Book[]
+  canteenItems      CanteenItem[]
+  elections         Election[]
+  counselingTickets CounselingTicket[]
+  extracurriculars  Extracurricular[]
+  achievements      Achievement[]
+  rules             SchoolRule[]
+  partnerships      Partnership[]
+  bills             Bill[]
+
+  files                StoredFile[]
+  majors               Major[]
+  examSessions         ExamSession[]
+  essayScores          EssayScore[]
+  reportNotes          ReportNote[]
+  submissions          Submission[]
+  bookLoans            BookLoan[]
+  paymentConfirmations PaymentConfirmation[]
+  canteenOrders        CanteenOrder[]
+  canteenOrderItems    CanteenOrderItem[]
+  notificationReads    NotificationRead[]
 
   @@map("schools")
 }
@@ -117,12 +166,28 @@ model Student {
   fullName      String        @map("full_name")
   birthDate     DateTime?     @map("birth_date") @db.Date
   status        StudentStatus @default(ACTIVE)
+  photoFileId   String?       @map("photo_file_id") @db.Uuid
   createdAt     DateTime      @default(now()) @map("created_at")
 
   school    School            @relation(fields: [schoolId], references: [id])
   user      User?             @relation(fields: [userId], references: [id])
+  photo     StoredFile?       @relation("studentPhoto", fields: [schoolId, photoFileId], references: [schoolId, id], onDelete: NoAction)
   guardians StudentGuardian[]
   classes   ClassStudent[]
+
+  examSessions ExamSession[]
+  reportNotes  ReportNote[]
+  submissions  Submission[]
+  bookLoans    BookLoan[]
+
+  attempts          ExamAttempt[]
+  grades            Grade[]
+  records           StudentRecord[]
+  counselingTickets CounselingTicket[]
+  activities        ExtracurricularMember[]
+  achievements      Achievement[]
+  bills             Bill[]
+  applicants        Applicant[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, studentNumber])
@@ -174,6 +239,7 @@ model Teacher {
   school  School        @relation(fields: [schoolId], references: [id])
   user    User?         @relation(fields: [userId], references: [id])
   classes SchoolClass[]
+  lessons Lesson[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, employeeNumber])
@@ -189,8 +255,10 @@ model AcademicYear {
   endDate   DateTime @map("end_date") @db.Date
   isActive  Boolean  @default(false) @map("is_active")
 
-  school  School        @relation(fields: [schoolId], references: [id])
-  classes SchoolClass[]
+  school      School        @relation(fields: [schoolId], references: [id])
+  classes     SchoolClass[]
+  grades      Grade[]
+  reportNotes ReportNote[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, name])
@@ -204,10 +272,15 @@ model SchoolClass {
   name              String
   gradeLevel        Int     @map("grade_level")
   homeroomTeacherId String? @map("homeroom_teacher_id") @db.Uuid
+  majorId           String? @map("major_id") @db.Uuid
 
+  major           Major?         @relation(fields: [schoolId, majorId], references: [schoolId, id], onDelete: NoAction)
   academicYear    AcademicYear   @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
   homeroomTeacher Teacher?       @relation(fields: [schoolId, homeroomTeacherId], references: [schoolId, id], onDelete: NoAction)
   students        ClassStudent[]
+  lessons         Lesson[]
+  materials       Material[]
+  exams           Exam[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, academicYearId, name])
@@ -229,6 +302,818 @@ model ClassStudent {
   @@index([schoolId, classId])
   @@index([schoolId, studentId])
   @@map("class_students")
+}
+
+model Announcement {
+  id        String   @id @default(uuid()) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  title     String
+  body      String
+  audience  Audience @default(ALL)
+  important Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  imageFileId      String? @map("image_file_id") @db.Uuid
+  attachmentFileId String? @map("attachment_file_id") @db.Uuid
+
+  school     School      @relation(fields: [schoolId], references: [id])
+  image      StoredFile? @relation("announcementImage", fields: [schoolId, imageFileId], references: [schoolId, id], onDelete: NoAction)
+  attachment StoredFile? @relation("announcementAttachment", fields: [schoolId, attachmentFileId], references: [schoolId, id], onDelete: NoAction)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, createdAt, id])
+  @@map("announcements")
+}
+
+model AgendaEvent {
+  id          String        @id @default(uuid()) @db.Uuid
+  schoolId    String        @map("school_id") @db.Uuid
+  title       String
+  description String?
+  location    String?
+  category    EventCategory
+  audience    Audience      @default(ALL)
+  startDate   DateTime      @map("start_date") @db.Date
+  endDate     DateTime      @map("end_date") @db.Date
+  /// School-local time as HH:MM.
+  startTime   String?       @map("start_time")
+  endTime     String?       @map("end_time")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  /// Shared by the occurrences created together from one repeating entry.
+  seriesId    String?       @map("series_id") @db.Uuid
+  /// How many days ahead it appears in notifications. Empty means seven.
+  remindDays  Int?          @map("remind_days")
+
+  imageFileId      String? @map("image_file_id") @db.Uuid
+  attachmentFileId String? @map("attachment_file_id") @db.Uuid
+
+  school     School      @relation(fields: [schoolId], references: [id])
+  image      StoredFile? @relation("eventImage", fields: [schoolId, imageFileId], references: [schoolId, id], onDelete: NoAction)
+  attachment StoredFile? @relation("eventAttachment", fields: [schoolId, attachmentFileId], references: [schoolId, id], onDelete: NoAction)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, seriesId])
+  @@index([schoolId, startDate, id])
+  @@index([schoolId, endDate])
+  @@map("agenda_events")
+}
+
+enum MaterialKind {
+  MATERIAL
+  ASSIGNMENT
+  MODULE
+}
+
+enum GradeComponent {
+  ASSIGNMENT
+  MIDTERM
+  FINAL
+}
+
+enum RecordKind {
+  ACADEMIC
+  NON_ACADEMIC
+}
+
+enum ApplicantStatus {
+  REGISTERED
+  VERIFIED
+  ACCEPTED
+  REJECTED
+}
+
+enum ElectionKind {
+  CHAIR
+  FAVORITE_TEACHER
+}
+
+enum BillStatus {
+  UNPAID
+  PAID
+}
+
+model Subject {
+  id       String @id @default(uuid()) @db.Uuid
+  schoolId String @map("school_id") @db.Uuid
+  code     String
+  name     String
+
+  school    School     @relation(fields: [schoolId], references: [id])
+  lessons   Lesson[]
+  materials Material[]
+  questions Question[]
+  exams     Exam[]
+  grades    Grade[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, code])
+  @@map("subjects")
+}
+
+/// One weekly slot. weekday: 1 = Monday ... 7 = Sunday.
+model Lesson {
+  id        String  @id @default(uuid()) @db.Uuid
+  schoolId  String  @map("school_id") @db.Uuid
+  classId   String  @map("class_id") @db.Uuid
+  subjectId String  @map("subject_id") @db.Uuid
+  teacherId String  @map("teacher_id") @db.Uuid
+  weekday   Int
+  startTime String  @map("start_time")
+  endTime   String  @map("end_time")
+  room      String?
+
+  school      School      @relation(fields: [schoolId], references: [id])
+  schoolClass SchoolClass @relation(fields: [schoolId, classId], references: [schoolId, id])
+  subject     Subject     @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  teacher     Teacher     @relation(fields: [schoolId, teacherId], references: [schoolId, id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, classId, weekday])
+  @@index([schoolId, teacherId, weekday])
+  @@index([schoolId, subjectId])
+  @@map("lessons")
+}
+
+/// Learning material and assignments for a class, or a teaching module shared among teachers (no class).
+model Material {
+  id           String       @id @default(uuid()) @db.Uuid
+  schoolId     String       @map("school_id") @db.Uuid
+  kind         MaterialKind
+  title        String
+  description  String?
+  linkUrl      String?      @map("link_url")
+  dueDate      DateTime?    @map("due_date") @db.Date
+  subjectId    String       @map("subject_id") @db.Uuid
+  classId      String?      @map("class_id") @db.Uuid
+  authorUserId String       @map("author_user_id") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at")
+  fileId       String?      @map("file_id") @db.Uuid
+
+  school      School       @relation(fields: [schoolId], references: [id])
+  subject     Subject      @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  schoolClass SchoolClass? @relation(fields: [schoolId, classId], references: [schoolId, id], onDelete: NoAction)
+  file        StoredFile?  @relation("materialFile", fields: [schoolId, fileId], references: [schoolId, id], onDelete: NoAction)
+  submissions Submission[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, classId])
+  @@index([schoolId, subjectId])
+  @@map("materials")
+}
+
+/// Options and answer are filled for CHOICE and empty for ESSAY (enforced by a CHECK constraint).
+model Question {
+  id           String       @id @default(uuid()) @db.Uuid
+  schoolId     String       @map("school_id") @db.Uuid
+  subjectId    String       @map("subject_id") @db.Uuid
+  gradeLevel   Int          @map("grade_level")
+  kind         QuestionKind @default(CHOICE)
+  prompt       String
+  optionA      String?      @map("option_a")
+  optionB      String?      @map("option_b")
+  optionC      String?      @map("option_c")
+  optionD      String?      @map("option_d")
+  answer       String?
+  authorUserId String       @map("author_user_id") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  school      School         @relation(fields: [schoolId], references: [id])
+  subject     Subject        @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  exams       ExamQuestion[]
+  essayScores EssayScore[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, subjectId])
+  @@map("questions")
+}
+
+model Exam {
+  id           String   @id @default(uuid()) @db.Uuid
+  schoolId     String   @map("school_id") @db.Uuid
+  title        String
+  subjectId    String   @map("subject_id") @db.Uuid
+  classId      String   @map("class_id") @db.Uuid
+  date         DateTime @db.Date
+  startTime    String   @map("start_time")
+  endTime      String   @map("end_time")
+  /// Shared in the exam room; needed to open the questions.
+  token        String
+  authorUserId String   @map("author_user_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  school      School         @relation(fields: [schoolId], references: [id])
+  subject     Subject        @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  schoolClass SchoolClass    @relation(fields: [schoolId, classId], references: [schoolId, id])
+  questions   ExamQuestion[]
+  attempts    ExamAttempt[]
+  sessions    ExamSession[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, classId, date])
+  @@index([schoolId, subjectId])
+  @@map("exams")
+}
+
+model ExamQuestion {
+  schoolId   String @map("school_id") @db.Uuid
+  examId     String @map("exam_id") @db.Uuid
+  questionId String @map("question_id") @db.Uuid
+  position   Int
+
+  exam     Exam     @relation(fields: [schoolId, examId], references: [schoolId, id], onDelete: Cascade)
+  question Question @relation(fields: [schoolId, questionId], references: [schoolId, id])
+
+  @@id([schoolId, examId, questionId])
+  @@index([schoolId, questionId])
+  @@map("exam_questions")
+}
+
+/// One submission per student and exam.
+model ExamAttempt {
+  id          String   @id @default(uuid()) @db.Uuid
+  schoolId    String   @map("school_id") @db.Uuid
+  examId      String   @map("exam_id") @db.Uuid
+  studentId   String   @map("student_id") @db.Uuid
+  answers     Json
+  correct     Int
+  total       Int
+  /// Share of all questions answered correctly by machine marking. Essays are added on read.
+  score       Int
+  essayCount  Int      @default(0) @map("essay_count")
+  /// Taken from the saved draft by staff because the student never submitted.
+  collected   Boolean  @default(false)
+  submittedAt DateTime @default(now()) @map("submitted_at")
+
+  exam        Exam         @relation(fields: [schoolId, examId], references: [schoolId, id])
+  student     Student      @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  essayScores EssayScore[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, examId, studentId])
+  @@index([schoolId, studentId])
+  @@map("exam_attempts")
+}
+
+model Grade {
+  id             String         @id @default(uuid()) @db.Uuid
+  schoolId       String         @map("school_id") @db.Uuid
+  studentId      String         @map("student_id") @db.Uuid
+  subjectId      String         @map("subject_id") @db.Uuid
+  academicYearId String         @map("academic_year_id") @db.Uuid
+  semester       Int
+  component      GradeComponent
+  score          Int
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  school       School       @relation(fields: [schoolId], references: [id])
+  student      Student      @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  subject      Subject      @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  academicYear AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+
+  @@unique([schoolId, studentId, subjectId, academicYearId, semester, component])
+  @@index([schoolId, academicYearId, semester])
+  @@index([schoolId, subjectId])
+  @@map("grades")
+}
+
+model SchoolSetting {
+  schoolId       String  @id @map("school_id") @db.Uuid
+  examCardTitle  String? @map("exam_card_title")
+  examCardNote   String? @map("exam_card_note")
+  examCardSigner String? @map("exam_card_signer")
+
+  /// Percentages for the final grade; all empty means equal weights.
+  weightAssignment Int?    @map("weight_assignment")
+  weightMidterm    Int?    @map("weight_midterm")
+  weightFinal      Int?    @map("weight_final")
+  passingScore     Int?    @map("passing_score")
+  reportSigner     String? @map("report_signer")
+
+  ppdbOpen    Boolean @default(false) @map("ppdb_open")
+  ppdbNote    String? @map("ppdb_note")
+  paymentInfo String? @map("payment_info")
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@map("school_settings")
+}
+
+model StudentRecord {
+  id          String     @id @default(uuid()) @db.Uuid
+  schoolId    String     @map("school_id") @db.Uuid
+  studentId   String     @map("student_id") @db.Uuid
+  kind        RecordKind
+  title       String
+  description String?
+  date        DateTime   @db.Date
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  student Student @relation(fields: [schoolId, studentId], references: [schoolId, id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, studentId])
+  @@map("student_records")
+}
+
+/// New student admission (PPDB). Entered by school staff or through the public form.
+model Applicant {
+  id               String          @id @default(uuid()) @db.Uuid
+  schoolId         String          @map("school_id") @db.Uuid
+  fullName         String          @map("full_name")
+  birthDate        DateTime?       @map("birth_date") @db.Date
+  previousSchool   String?         @map("previous_school")
+  parentName       String?         @map("parent_name")
+  parentPhone      String?         @map("parent_phone")
+  note             String?
+  status           ApplicantStatus @default(REGISTERED)
+  studentId        String?         @map("student_id") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at")
+  /// Set only for applications sent through the public form.
+  registrationCode String?         @map("registration_code")
+  consentAt        DateTime?       @map("consent_at")
+
+  school  School   @relation(fields: [schoolId], references: [id])
+  student Student? @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: NoAction)
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, registrationCode])
+  @@index([schoolId, createdAt])
+  @@map("applicants")
+}
+
+model ArchiveDocument {
+  id          String   @id @default(uuid()) @db.Uuid
+  schoolId    String   @map("school_id") @db.Uuid
+  title       String
+  category    String
+  description String?
+  linkUrl     String?  @map("link_url")
+  date        DateTime @db.Date
+  fileId      String?  @map("file_id") @db.Uuid
+
+  school School      @relation(fields: [schoolId], references: [id])
+  file   StoredFile? @relation("archiveFile", fields: [schoolId, fileId], references: [schoolId, id], onDelete: NoAction)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, date])
+  @@map("archive_documents")
+}
+
+model Book {
+  id          String  @id @default(uuid()) @db.Uuid
+  schoolId    String  @map("school_id") @db.Uuid
+  title       String
+  author      String?
+  description String?
+  /// Empty means the book suits every grade.
+  gradeLevel  Int?    @map("grade_level")
+  linkUrl     String? @map("link_url")
+  fileId      String? @map("file_id") @db.Uuid
+  /// Printed copies that can be borrowed; 0 for an e-book only.
+  copies      Int     @default(0)
+
+  school School      @relation(fields: [schoolId], references: [id])
+  file   StoredFile? @relation("bookFile", fields: [schoolId, fileId], references: [schoolId, id], onDelete: NoAction)
+  loans  BookLoan[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, gradeLevel, title])
+  @@map("books")
+}
+
+model CanteenItem {
+  id          String  @id @default(uuid()) @db.Uuid
+  schoolId    String  @map("school_id") @db.Uuid
+  name        String
+  /// Whole rupiah.
+  price       Int
+  description String?
+  available   Boolean @default(true)
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, name])
+  @@map("canteen_items")
+}
+
+model Election {
+  id        String       @id @default(uuid()) @db.Uuid
+  schoolId  String       @map("school_id") @db.Uuid
+  title     String
+  kind      ElectionKind
+  startDate DateTime     @map("start_date") @db.Date
+  endDate   DateTime     @map("end_date") @db.Date
+
+  school     School          @relation(fields: [schoolId], references: [id])
+  candidates Candidate[]
+  voters     ElectionVoter[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, endDate])
+  @@map("elections")
+}
+
+model Candidate {
+  id         String  @id @default(uuid()) @db.Uuid
+  schoolId   String  @map("school_id") @db.Uuid
+  electionId String  @map("election_id") @db.Uuid
+  name       String
+  statement  String?
+  /// A running count only: which voter chose whom is never stored.
+  votes      Int     @default(0)
+
+  election Election @relation(fields: [schoolId, electionId], references: [schoolId, id], onDelete: Cascade)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, electionId])
+  @@map("candidates")
+}
+
+model ElectionVoter {
+  schoolId   String @map("school_id") @db.Uuid
+  electionId String @map("election_id") @db.Uuid
+  userId     String @map("user_id") @db.Uuid
+
+  election Election @relation(fields: [schoolId, electionId], references: [schoolId, id])
+
+  @@id([schoolId, electionId, userId])
+  @@map("election_voters")
+}
+
+model CounselingTicket {
+  id        String    @id @default(uuid()) @db.Uuid
+  schoolId  String    @map("school_id") @db.Uuid
+  studentId String    @map("student_id") @db.Uuid
+  topic     String
+  message   String
+  reply     String?
+  createdAt DateTime  @default(now()) @map("created_at")
+  repliedAt DateTime? @map("replied_at")
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  student Student @relation(fields: [schoolId, studentId], references: [schoolId, id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, studentId])
+  @@index([schoolId, createdAt])
+  @@map("counseling_tickets")
+}
+
+model Extracurricular {
+  id          String  @id @default(uuid()) @db.Uuid
+  schoolId    String  @map("school_id") @db.Uuid
+  name        String
+  description String?
+  schedule    String?
+  coach       String?
+
+  school  School                  @relation(fields: [schoolId], references: [id])
+  members ExtracurricularMember[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, name])
+  @@map("extracurriculars")
+}
+
+model ExtracurricularMember {
+  schoolId          String @map("school_id") @db.Uuid
+  extracurricularId String @map("extracurricular_id") @db.Uuid
+  studentId         String @map("student_id") @db.Uuid
+
+  extracurricular Extracurricular @relation(fields: [schoolId, extracurricularId], references: [schoolId, id], onDelete: Cascade)
+  student         Student         @relation(fields: [schoolId, studentId], references: [schoolId, id])
+
+  @@id([schoolId, extracurricularId, studentId])
+  @@index([schoolId, studentId])
+  @@map("extracurricular_members")
+}
+
+model Achievement {
+  id          String   @id @default(uuid()) @db.Uuid
+  schoolId    String   @map("school_id") @db.Uuid
+  title       String
+  holder      String
+  level       String?
+  description String?
+  date        DateTime @db.Date
+  studentId   String?  @map("student_id") @db.Uuid
+
+  school  School   @relation(fields: [schoolId], references: [id])
+  student Student? @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: NoAction)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, date])
+  @@map("achievements")
+}
+
+model SchoolRule {
+  id       String @id @default(uuid()) @db.Uuid
+  schoolId String @map("school_id") @db.Uuid
+  position Int
+  title    String
+  body     String
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, position])
+  @@map("school_rules")
+}
+
+model Partnership {
+  id          String    @id @default(uuid()) @db.Uuid
+  schoolId    String    @map("school_id") @db.Uuid
+  partnerName String    @map("partner_name")
+  kind        String?
+  description String?
+  linkUrl     String?   @map("link_url")
+  startDate   DateTime  @map("start_date") @db.Date
+  endDate     DateTime? @map("end_date") @db.Date
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, startDate])
+  @@map("partnerships")
+}
+
+/// A record of what a student owes and whether the school marked it paid. No money moves through the app.
+/// Families may send proof of a transfer made outside the app; an administrator confirms it.
+model Bill {
+  id        String     @id @default(uuid()) @db.Uuid
+  schoolId  String     @map("school_id") @db.Uuid
+  studentId String     @map("student_id") @db.Uuid
+  title     String
+  /// Whole rupiah.
+  amount    Int
+  dueDate   DateTime   @map("due_date") @db.Date
+  status    BillStatus @default(UNPAID)
+  paidAt    DateTime?  @map("paid_at")
+  paidNote  String?    @map("paid_note")
+  createdAt DateTime   @default(now()) @map("created_at")
+
+  school        School                @relation(fields: [schoolId], references: [id])
+  student       Student               @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  confirmations PaymentConfirmation[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, studentId])
+  @@index([schoolId, status, dueDate])
+  @@map("bills")
+}
+
+enum FilePurpose {
+  STUDENT_PHOTO
+  ATTACHMENT
+  SUBMISSION
+  PAYMENT_PROOF
+}
+
+enum QuestionKind {
+  CHOICE
+  ESSAY
+}
+
+enum LoanStatus {
+  REQUESTED
+  BORROWED
+  RETURNED
+  REJECTED
+  CANCELLED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum OrderStatus {
+  PENDING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+/// Uploaded bytes. Kept in the database until a storage provider is chosen.
+model StoredFile {
+  id          String      @id @default(uuid()) @db.Uuid
+  schoolId    String      @map("school_id") @db.Uuid
+  purpose     FilePurpose
+  name        String
+  mime        String
+  size        Int
+  content     Bytes
+  ownerUserId String      @map("owner_user_id") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  studentPhotos         Student[]             @relation("studentPhoto")
+  materials             Material[]            @relation("materialFile")
+  books                 Book[]                @relation("bookFile")
+  archiveDocuments      ArchiveDocument[]     @relation("archiveFile")
+  announcementImages    Announcement[]        @relation("announcementImage")
+  announcementDocuments Announcement[]        @relation("announcementAttachment")
+  eventImages           AgendaEvent[]         @relation("eventImage")
+  eventDocuments        AgendaEvent[]         @relation("eventAttachment")
+  submissions           Submission[]          @relation("submissionFile")
+  paymentProofs         PaymentConfirmation[] @relation("proofFile")
+
+  @@unique([schoolId, id])
+  @@index([schoolId, ownerUserId, createdAt])
+  @@map("files")
+}
+
+/// Programme of study (jurusan). A student's major follows from the current class.
+model Major {
+  id       String @id @default(uuid()) @db.Uuid
+  schoolId String @map("school_id") @db.Uuid
+  code     String
+  name     String
+
+  school  School        @relation(fields: [schoolId], references: [id])
+  classes SchoolClass[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, code])
+  @@map("majors")
+}
+
+/// A student's open exam: the saved draft and how often the exam page was left.
+model ExamSession {
+  schoolId   String   @map("school_id") @db.Uuid
+  examId     String   @map("exam_id") @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  startedAt  DateTime @default(now()) @map("started_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  leaveCount Int      @default(0) @map("leave_count")
+  draft      Json     @default("{}")
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  exam    Exam    @relation(fields: [schoolId, examId], references: [schoolId, id], onDelete: Cascade)
+  student Student @relation(fields: [schoolId, studentId], references: [schoolId, id])
+
+  @@id([schoolId, examId, studentId])
+  @@index([schoolId, studentId])
+  @@map("exam_sessions")
+}
+
+model EssayScore {
+  schoolId       String   @map("school_id") @db.Uuid
+  attemptId      String   @map("attempt_id") @db.Uuid
+  questionId     String   @map("question_id") @db.Uuid
+  score          Int
+  scoredByUserId String   @map("scored_by_user_id") @db.Uuid
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  school   School      @relation(fields: [schoolId], references: [id])
+  attempt  ExamAttempt @relation(fields: [schoolId, attemptId], references: [schoolId, id])
+  question Question    @relation(fields: [schoolId, questionId], references: [schoolId, id])
+
+  @@id([schoolId, attemptId, questionId])
+  @@index([schoolId, questionId])
+  @@map("essay_scores")
+}
+
+/// The homeroom teacher's remark on a report card.
+model ReportNote {
+  schoolId       String   @map("school_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  semester       Int
+  note           String
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  school       School       @relation(fields: [schoolId], references: [id])
+  student      Student      @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  academicYear AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+
+  @@id([schoolId, studentId, academicYearId, semester])
+  @@index([schoolId, academicYearId])
+  @@map("report_notes")
+}
+
+/// One answer per student and assignment; it can be replaced until it has been graded.
+model Submission {
+  id             String    @id @default(uuid()) @db.Uuid
+  schoolId       String    @map("school_id") @db.Uuid
+  materialId     String    @map("material_id") @db.Uuid
+  studentId      String    @map("student_id") @db.Uuid
+  text           String?
+  fileId         String?   @map("file_id") @db.Uuid
+  submittedAt    DateTime  @default(now()) @map("submitted_at")
+  score          Int?
+  feedback       String?
+  gradedAt       DateTime? @map("graded_at")
+  gradedByUserId String?   @map("graded_by_user_id") @db.Uuid
+
+  school   School      @relation(fields: [schoolId], references: [id])
+  material Material    @relation(fields: [schoolId, materialId], references: [schoolId, id])
+  student  Student     @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  file     StoredFile? @relation("submissionFile", fields: [schoolId, fileId], references: [schoolId, id], onDelete: NoAction)
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, materialId, studentId])
+  @@index([schoolId, studentId])
+  @@map("submissions")
+}
+
+model BookLoan {
+  id          String     @id @default(uuid()) @db.Uuid
+  schoolId    String     @map("school_id") @db.Uuid
+  bookId      String     @map("book_id") @db.Uuid
+  studentId   String     @map("student_id") @db.Uuid
+  status      LoanStatus @default(REQUESTED)
+  requestedAt DateTime   @default(now()) @map("requested_at")
+  borrowedOn  DateTime?  @map("borrowed_on") @db.Date
+  dueDate     DateTime?  @map("due_date") @db.Date
+  returnedOn  DateTime?  @map("returned_on") @db.Date
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  book    Book    @relation(fields: [schoolId, bookId], references: [schoolId, id])
+  student Student @relation(fields: [schoolId, studentId], references: [schoolId, id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, bookId, status])
+  @@index([schoolId, studentId])
+  @@index([schoolId, status, requestedAt])
+  @@map("book_loans")
+}
+
+/// Proof of a payment made outside the app, waiting for an administrator's decision.
+model PaymentConfirmation {
+  id                String       @id @default(uuid()) @db.Uuid
+  schoolId          String       @map("school_id") @db.Uuid
+  billId            String       @map("bill_id") @db.Uuid
+  fileId            String       @map("file_id") @db.Uuid
+  note              String?
+  status            ReviewStatus @default(PENDING)
+  submittedByUserId String       @map("submitted_by_user_id") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at")
+  reviewedAt        DateTime?    @map("reviewed_at")
+  reviewNote        String?      @map("review_note")
+
+  school School     @relation(fields: [schoolId], references: [id])
+  bill   Bill       @relation(fields: [schoolId, billId], references: [schoolId, id])
+  file   StoredFile @relation("proofFile", fields: [schoolId, fileId], references: [schoolId, id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, billId])
+  @@index([schoolId, status, createdAt])
+  @@index([schoolId, fileId], map: "payment_confirmations_file")
+  @@map("payment_confirmations")
+}
+
+/// A canteen pre-order, paid in cash at the counter. Names and prices are copied at order time.
+model CanteenOrder {
+  id          String      @id @default(uuid()) @db.Uuid
+  schoolId    String      @map("school_id") @db.Uuid
+  userId      String      @map("user_id") @db.Uuid
+  ordererName String      @map("orderer_name")
+  status      OrderStatus @default(PENDING)
+  total       Int
+  note        String?
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  school School             @relation(fields: [schoolId], references: [id])
+  items  CanteenOrderItem[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, userId, createdAt])
+  @@index([schoolId, status, createdAt])
+  @@map("canteen_orders")
+}
+
+model CanteenOrderItem {
+  schoolId String @map("school_id") @db.Uuid
+  orderId  String @map("order_id") @db.Uuid
+  position Int
+  name     String
+  price    Int
+  quantity Int
+
+  school School       @relation(fields: [schoolId], references: [id])
+  order  CanteenOrder @relation(fields: [schoolId, orderId], references: [schoolId, id])
+
+  @@id([schoolId, orderId, position])
+  @@map("canteen_order_items")
+}
+
+/// Which computed notifications a user has marked as read.
+model NotificationRead {
+  schoolId String   @map("school_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  key      String
+  readAt   DateTime @default(now()) @map("read_at")
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@id([schoolId, userId, key])
+  @@map("notification_reads")
 }
 
 model AuditLog {

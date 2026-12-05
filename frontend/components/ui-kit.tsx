@@ -55,6 +55,48 @@ export function Select({ label, children, ...props }: { label: string } & Compon
   );
 }
 
+export function TextArea({ label, ...props }: { label: string } & ComponentProps<'textarea'>) {
+  const id = useId();
+  return (
+    <div className="grid gap-1.5 sm:col-span-2">
+      <Label htmlFor={id}>{label}</Label>
+      <textarea id={id} rows={4} className="rounded-lg border border-input bg-card px-2.5 py-1.5 text-sm" {...props} />
+    </div>
+  );
+}
+
+/** Asks for a second click before doing something that cannot be undone. */
+export function ConfirmButton({ label, yes = 'Ya, hapus', onConfirm }: { label: string; yes?: string; onConfirm: () => Promise<unknown> }) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function confirm() {
+    setBusy(true);
+    setError('');
+    try {
+      await onConfirm();
+    } catch (failure) {
+      setError((failure as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {armed ? (
+        <>
+          <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={confirm}>{yes}</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setArmed(false)}>Batal</Button>
+        </>
+      ) : (
+        <Button type="button" size="sm" variant="ghost" onClick={() => setArmed(true)}>{label}</Button>
+      )}
+      {error && <span role="alert" className="text-xs text-destructive">{error}</span>}
+    </span>
+  );
+}
+
 /** Collects named fields; empty values are left out. Keeps input when saving fails. */
 export function Form({
   submit,

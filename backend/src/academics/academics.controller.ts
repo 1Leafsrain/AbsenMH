@@ -1,11 +1,12 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { audit } from '../audit/audit.js';
 import { createAccount } from '../auth/accounts.js';
 import { actor, Auth, type AuthContext, Roles, tenant } from '../auth/context.js';
+import { day, schoolNow } from '../common/school-time.js';
 import { account, date, id, text } from '../common/schemas.js';
 import { Db } from '../database/db.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 
 const yearSchema = z
   .strictObject({ name: text(40), startDate: date, endDate: date, isActive: z.boolean().default(false) })
@@ -15,11 +16,12 @@ const classSchema = z.strictObject({
   name: text(40),
   gradeLevel: z.number().int().min(1).max(12),
   homeroomTeacherId: id.optional(),
+  majorId: id.optional(),
 });
+/** A class stays in its academic year; the rest may be corrected. Leaving a choice out empties it. */
+const classUpdateSchema = classSchema.omit({ academicYearId: true });
 const enrolSchema = z.strictObject({ studentId: id });
 const teacherSchema = z.strictObject({ employeeNumber: text(30), fullName: text(), account: account.optional() });
-
-const day = (value: Date) => value.toISOString().slice(0, 10);
 
 /** Teachers see only the classes they are homeroom teacher of. */
 function visibleClasses(auth: AuthContext): Prisma.SchoolClassWhereInput {
@@ -33,6 +35,7 @@ const classView = {
   gradeLevel: true,
   academicYear: { select: { id: true, name: true, isActive: true } },
   homeroomTeacher: { select: { id: true, fullName: true } },
+  major: { select: { id: true, code: true, name: true } },
   _count: { select: { students: { where: { endDate: null } } } },
 } satisfies Prisma.SchoolClassSelect;
 
@@ -96,6 +99,45 @@ export class AcademicsController {
     });
   }
 
+  @Roles('SCHOOL_ADMIN')
+  @Put('classes/:id')
+  replaceClass(
+    @Auth() auth: AuthContext,
+    @Param('id', { schema: id }) classId: string,
+    @Body({ schema: classUpdateSchema }) body: z.infer<typeof classUpdateSchema>,
+  ) {
+    const scope = tenant(auth);
+    return this.db.run(scope, async (tx) => {
+      const updated = await tx.schoolClass.update({
+        where: { schoolId_id: { schoolId: scope.schoolId, id: classId } },
+        data: { ...body, homeroomTeacherId: body.homeroomTeacherId ?? null, majorId: body.majorId ?? null },
+        select: classView,
+      });
+      await audit(tx, { ...actor(auth), action: 'class.update', targetType: 'class', targetId: classId });
+      return toClass(updated);
+    });
+  }
+
+  /** Only a class that was never used can go; anything with history stays. */
+  @Roles('SCHOOL_ADMIN')
+  @Delete('classes/:id')
+  async removeClass(@Auth() auth: AuthContext, @Param('id', { schema: id }) classId: string) {
+    const scope = tenant(auth);
+    try {
+      return await this.db.run(scope, async (tx) => {
+        const { count } = await tx.schoolClass.deleteMany({ where: { schoolId: scope.schoolId, id: classId } });
+        if (!count) throw new NotFoundException('Kelas tidak ditemukan.');
+        await audit(tx, { ...actor(auth), action: 'class.delete', targetType: 'class', targetId: classId });
+        return { deleted: true };
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ConflictException('Kelas ini sudah punya riwayat siswa, jadwal, materi, atau ujian sehingga tidak dapat dihapus.');
+      }
+      throw error;
+    }
+  }
+
   @Roles('SCHOOL_ADMIN', 'TEACHER')
   @Get('classes/:id')
   classDetail(@Auth() auth: AuthContext, @Param('id', { schema: id }) classId: string) {
@@ -130,8 +172,9 @@ export class AcademicsController {
       if (student.status !== 'ACTIVE') throw new BadRequestException('Hanya siswa aktif yang dapat ditempatkan.');
       const current = await tx.classStudent.findFirst({ where: { schoolId, studentId: student.id, endDate: null } });
       if (current?.classId === classId) return { enrolled: true };
-      if (current) await tx.classStudent.update({ where: { id: current.id }, data: { endDate: new Date() } });
-      await tx.classStudent.create({ data: { schoolId, classId, studentId: student.id } });
+      const { today } = await schoolNow(tx, schoolId);
+      if (current) await tx.classStudent.update({ where: { id: current.id }, data: { endDate: today } });
+      await tx.classStudent.create({ data: { schoolId, classId, studentId: student.id, startDate: today } });
       await audit(tx, { ...actor(auth), action: 'class.enrol', targetType: 'student', targetId: student.id });
       return { enrolled: true };
     });

@@ -26,6 +26,10 @@ const post = (who: string, url: string, body: object = {}) =>
 const patch = (who: string, url: string, body: object) =>
   request(server()).patch(`/v1${url}`).set('Origin', ORIGIN).set('Cookie', cookies[who]).send(body);
 
+const put = (who: string, url: string, body: object) =>
+  request(server()).put(`/v1${url}`).set('Origin', ORIGIN).set('Cookie', cookies[who]).send(body);
+const del = (who: string, url: string) => request(server()).delete(`/v1${url}`).set('Origin', ORIGIN).set('Cookie', cookies[who]);
+
 async function signIn(email: string, secret = password) {
   return request(server()).post('/v1/auth/login').set('Origin', ORIGIN).send({ email, password: secret });
 }
@@ -136,6 +140,105 @@ describe('API isolation between schools', () => {
     expect(own.some((row: { action: string; targetId: string }) => row.action === 'student.create' && row.targetId === created.body.data.id)).toBe(true);
     const other = (await get('adminB', '/school/audit-logs')).body.data;
     expect(other.every((row: { schoolId: string }) => row.schoolId === b.schoolId)).toBe(true);
+  });
+});
+
+describe('announcements and agenda', () => {
+  const isoDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const titles = (rows: { title: string }[]) => rows.map((row) => row.title).sort();
+  let announcementB: string;
+  let eventB: string;
+
+  beforeAll(async () => {
+    for (const [audience, title] of [['ALL', 'Umum'], ['TEACHER', 'Khusus guru'], ['STUDENT', 'Khusus siswa'], ['GUARDIAN', 'Khusus wali']]) {
+      expect((await post('adminA', '/announcements', { title, body: 'Isi', audience })).status).toBe(201);
+      expect((await post('adminA', '/agenda-events', { title, category: 'MEETING', audience, startDate: isoDay(5) })).status).toBe(201);
+    }
+    announcementB = (await post('adminB', '/announcements', { title: 'Milik B', body: 'Isi', important: true })).body.data.id;
+    eventB = (await post('adminB', '/agenda-events', { title: 'Milik B', category: 'HOLIDAY', startDate: isoDay(5) })).body.data.id;
+  });
+
+  it('hides both tables without a school context and refuses rows for another school', async () => {
+    expect(await db.global.announcement.findMany()).toEqual([]);
+    expect(await db.global.agendaEvent.findMany()).toEqual([]);
+    await expect(
+      db.run({ schoolId: a.schoolId }, (tx) => tx.announcement.create({ data: { schoolId: b.schoolId, title: 'x', body: 'x' } })),
+    ).rejects.toThrow();
+    await expect(
+      db.run({ schoolId: a.schoolId }, (tx) =>
+        tx.agendaEvent.create({ data: { schoolId: b.schoolId, title: 'x', category: 'EXAM', startDate: new Date(), endDate: new Date() } }),
+      ),
+    ).rejects.toThrow();
+    const removed = await db.run({ schoolId: a.schoolId }, (tx) => tx.announcement.deleteMany({ where: { id: announcementB } }));
+    expect(removed.count).toBe(0);
+  });
+
+  it('answers 404 when another school is read, replaced or deleted', async () => {
+    expect(titles((await get('adminA', '/announcements')).body.data)).not.toContain('Milik B');
+    expect(titles((await get('adminA', '/agenda-events')).body.data)).not.toContain('Milik B');
+    expect((await get('adminA', '/bulletin')).body.data.important).toBeNull();
+    expect((await put('adminA', `/announcements/${announcementB}`, { title: 'Diubah', body: 'x' })).status).toBe(404);
+    expect((await del('adminA', `/announcements/${announcementB}`)).status).toBe(404);
+    expect((await put('adminA', `/agenda-events/${eventB}`, { title: 'Diubah', category: 'EXAM', startDate: isoDay(1) })).status).toBe(404);
+    expect((await del('adminA', `/agenda-events/${eventB}`)).status).toBe(404);
+    expect(titles((await get('adminB', '/announcements')).body.data)).toEqual(['Milik B']);
+    expect(titles((await get('adminB', '/agenda-events')).body.data)).toEqual(['Milik B']);
+  });
+
+  it('shows each role only what is addressed to it', async () => {
+    for (const [who, own] of [['teacherA', 'Khusus guru'], ['studentA', 'Khusus siswa'], ['guardianA', 'Khusus wali']]) {
+      expect(titles((await get(who, '/announcements')).body.data)).toEqual([own, 'Umum']);
+      expect(titles((await get(who, '/agenda-events')).body.data)).toEqual([own, 'Umum']);
+      const overview = (await get(who, '/bulletin')).body.data;
+      expect(overview.recentAnnouncements).toBe(2);
+      expect(titles(overview.agenda)).toEqual([own, 'Umum']);
+    }
+    expect((await get('adminA', '/announcements')).body.data).toHaveLength(4);
+    expect((await get('platform', '/announcements')).status).toBe(403);
+  });
+
+  it('lets only an administrator write', async () => {
+    const [existing] = (await get('adminA', '/announcements')).body.data;
+    for (const who of ['teacherA', 'studentA', 'guardianA']) {
+      expect((await post(who, '/announcements', { title: 'x', body: 'x' })).status).toBe(403);
+      expect((await del(who, `/announcements/${existing.id}`)).status).toBe(403);
+      expect((await post(who, '/agenda-events', { title: 'x', category: 'EXAM', startDate: isoDay(1) })).status).toBe(403);
+    }
+    expect((await post('adminA', '/announcements', { title: 'x', body: 'x', schoolId: b.schoolId })).status).toBe(400);
+  });
+
+  it('validates dates and times and separates upcoming from past', async () => {
+    const base = { title: 'Uji', category: 'ACTIVITY' };
+    expect((await post('adminA', '/agenda-events', { ...base, startDate: isoDay(3), endDate: isoDay(2) })).status).toBe(400);
+    expect((await post('adminA', '/agenda-events', { ...base, startDate: isoDay(3), endTime: '10:00' })).status).toBe(400);
+    expect((await post('adminA', '/agenda-events', { ...base, startDate: isoDay(3), startTime: '10:00', endTime: '09:00' })).status).toBe(400);
+    expect((await post('adminA', '/agenda-events', { ...base, startDate: isoDay(3), startTime: '25:00' })).status).toBe(400);
+    expect((await post('adminA', '/agenda-events', { ...base, title: 'Sudah lewat', startDate: isoDay(-10) })).status).toBe(201);
+    expect((await post('adminA', '/agenda-events', { ...base, title: 'Sedang berjalan', startDate: isoDay(-2), endDate: isoDay(2) })).status).toBe(201);
+    const upcoming = titles((await get('adminA', '/agenda-events')).body.data);
+    expect(upcoming).toContain('Sedang berjalan');
+    expect(upcoming).not.toContain('Sudah lewat');
+    expect(titles((await get('adminA', '/agenda-events?period=past')).body.data)).toEqual(['Sudah lewat']);
+    expect((await get('adminA', '/bulletin')).body.data.agendaToday).toBe(1);
+  });
+
+  it('pages, replaces, deletes and audits', async () => {
+    const first = await get('adminA', '/announcements?limit=3');
+    expect(first.body.data).toHaveLength(3);
+    const second = await get('adminA', `/announcements?limit=3&cursor=${first.body.meta.nextCursor}`);
+    expect(second.body.data).toHaveLength(1);
+    expect(second.body.meta.nextCursor).toBeNull();
+
+    const created = await post('adminA', '/agenda-events', { title: 'Rapat', category: 'MEETING', location: 'Aula', startDate: isoDay(1), startTime: '08:00' });
+    const eventId = created.body.data.id;
+    const replaced = await put('adminA', `/agenda-events/${eventId}`, { title: 'Rapat guru', category: 'MEETING', startDate: isoDay(2) });
+    expect(replaced.body.data).toMatchObject({ title: 'Rapat guru', location: null, startTime: null, endDate: isoDay(2) });
+    expect((await del('adminA', `/agenda-events/${eventId}`)).status).toBe(200);
+    expect((await del('adminA', `/agenda-events/${eventId}`)).status).toBe(404);
+
+    const logs = (await get('adminA', '/school/audit-logs')).body.data;
+    const actions = logs.filter((row: { targetId: string }) => row.targetId === eventId).map((row: { action: string }) => row.action);
+    expect(actions.sort()).toEqual(['agenda.create', 'agenda.delete', 'agenda.update']);
   });
 });
 

@@ -17,6 +17,9 @@ Sudah ada: web, API, dan database (fondasi MVP 1, lokal). Rencana yang belum ada
 | `school/` | Profil, ringkasan, audit log sekolah |
 | `students/` | Siswa, wali, tampilan siswa dan orang tua |
 | `academics/` | Tahun ajaran, kelas, penempatan, guru |
+| `bulletin/` | Pengumuman dan agenda |
+| `files/` | Unggah dan unduh berkas, hak akses berkas |
+| `modules/` | Modul sekolah (pembelajaran, ujian, nilai, administrasi, layanan) |
 | `database/` | Akses database dengan scope tenant |
 | `audit/`, `common/` | Audit log, amplop respons, validasi |
 

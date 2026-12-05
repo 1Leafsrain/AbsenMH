@@ -30,6 +30,23 @@ export const createGuardianSchema = z.strictObject({
   account: account.optional(),
 });
 
+export const photoSchema = z.strictObject({ fileId: id.nullable() });
+/** Checked row by row in the service, so every problem is reported with its line number. */
+export const importSchema = z.strictObject({
+  rows: z
+    .array(
+      z.strictObject({
+        studentNumber: z.string().trim().max(100),
+        fullName: z.string().trim().max(300),
+        birthDate: z.string().trim().max(30).optional(),
+        className: z.string().trim().max(100).optional(),
+      }),
+    )
+    .min(1)
+    .max(500, 'Maksimal 500 baris per impor.'),
+});
+
+export type ImportStudents = z.infer<typeof importSchema>;
 export type ListStudents = z.infer<typeof listStudentsSchema>;
 export type CreateStudent = z.infer<typeof createStudentSchema>;
 export type UpdateStudent = z.infer<typeof updateStudentSchema>;

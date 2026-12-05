@@ -5,17 +5,19 @@ import { useSession } from '@/components/app-shell';
 import { Field, Form, PageTitle, Panel, Select, Status } from '@/components/ui-kit';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, useApi } from '@/lib/api';
-import type { AcademicYear, SchoolClass, Teacher } from '@/lib/types';
+import type { AcademicYear, Major, SchoolClass, Teacher } from '@/lib/types';
 
 export default function Classes() {
   const admin = useSession().me.membership?.role === 'SCHOOL_ADMIN';
   const classes = useApi<SchoolClass[]>('/classes');
   const years = useApi<AcademicYear[]>('/academic-years');
   const teachers = useApi<Teacher[]>(admin ? '/teachers' : null);
+  const majors = useApi<Major[]>(admin ? '/majors' : null);
 
   return (
     <>
       <PageTitle title="Kelas" />
+      {admin && <p className="text-sm"><Link href="/m/jurusan" className="font-semibold text-primary hover:underline">Kelola jurusan</Link></p>}
       <Status loading={classes.loading} error={classes.error} empty={classes.data?.length === 0 ? 'Belum ada kelas.' : undefined} />
       {!!classes.data?.length && (
         <div className="rounded-2xl border bg-card p-2 shadow-sm">
@@ -23,6 +25,7 @@ export default function Classes() {
             <TableHeader>
               <TableRow>
                 <TableHead>Kelas</TableHead>
+                <TableHead>Jurusan</TableHead>
                 <TableHead>Tahun ajaran</TableHead>
                 <TableHead>Wali kelas</TableHead>
                 <TableHead>Siswa</TableHead>
@@ -32,6 +35,7 @@ export default function Classes() {
               {classes.data.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell><Link className="font-medium text-primary hover:underline" href={`/kelas/${item.id}`}>{item.name}</Link></TableCell>
+                  <TableCell>{item.major?.code ?? '-'}</TableCell>
                   <TableCell>{item.academicYear.name}{item.academicYear.isActive ? ' (aktif)' : ''}</TableCell>
                   <TableCell>{item.homeroomTeacher?.fullName ?? '-'}</TableCell>
                   <TableCell>{item.studentCount}</TableCell>
@@ -59,6 +63,10 @@ export default function Classes() {
               <Select label="Wali kelas (opsional)" name="homeroomTeacherId">
                 <option value="">-</option>
                 {teachers.data?.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>)}
+              </Select>
+              <Select label="Jurusan (opsional)" name="majorId">
+                <option value="">-</option>
+                {majors.data?.map((major) => <option key={major.id} value={major.id}>{major.name}</option>)}
               </Select>
             </Form>
           </Panel>

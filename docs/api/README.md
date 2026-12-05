@@ -21,6 +21,7 @@ REST di NestJS. API melayani `/v1/*`; web meneruskan `/api/v1/*` ke sana sehingg
 - Sekolah aktif diambil dari sesi. `schoolId` dari request tidak diterima.
 - Data sekolah lain dijawab 404. Field tak dikenal ditolak.
 - Percobaan login dibatasi per IP dan email (default 10 per menit, disimpan di memori proses).
+- Satu pengecualian tanpa sesi: formulir PPDB (`/public/schools/:code/*`). Sekolah ditentukan dari kode di alamat, hanya bila pendaftaran dibuka.
 
 ## Endpoint
 
@@ -29,6 +30,7 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | Method dan path | Akses |
 |---|---|
 | `GET /health` | publik |
+| `GET /public/schools/:code/admission`, `POST /public/schools/:code/applicants` | publik (kirim: 5 per menit per IP, 200 per hari per sekolah) |
 | `POST /auth/login` | publik |
 | `POST /auth/logout`, `POST /auth/refresh` | semua yang masuk |
 | `GET /auth/me`, `GET /auth/memberships`, `POST /auth/switch-school` | semua yang masuk |
@@ -43,3 +45,60 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `GET /classes`, `GET /classes/:id` | A, G (kelas perwalian) |
 | `POST /academic-years`, `POST /classes`, `POST /classes/:id/students` | A |
 | `GET, POST /teachers` | A |
+| `GET /bulletin` (ringkasan untuk dashboard) | A, G, S, W |
+| `GET /announcements`, `GET /agenda-events` | A, G, S, W (selain A: hanya yang ditujukan ke semua atau perannya) |
+| `POST /announcements`, `PUT, DELETE /announcements/:id` | A |
+| `POST /agenda-events`, `PUT, DELETE /agenda-events/:id` | A |
+| `POST /auth/change-password` | semua yang masuk |
+| `GET /subjects`, `GET /lessons`, `GET /school-rules`, `GET /achievements`, `GET /books`, `GET /canteen-items`, `GET /extracurriculars` | A, G, S, W (jadwal: G miliknya; S dan W kelasnya) |
+| `POST, PUT, DELETE` untuk daftar di atas | A |
+| `GET /materials` | A, G (miliknya dan semua modul), S dan W (materi dan tugas kelasnya) |
+| `POST, PUT, DELETE /materials` | A, G (miliknya, hanya kelas dan mapel yang diajar) |
+| `GET, POST, PUT, DELETE /questions` | A, G (miliknya, hanya mapel yang diajar) |
+| `GET /student-records` | A, G (kelas perwalian), S dan W (miliknya) |
+| `POST, PUT, DELETE /student-records`; `/applicants`; `/archive-documents` | A |
+| `GET /partnerships` / ubah | A, G / A |
+| `GET /elections` / ubah, kandidat | A, G, S / A |
+| `POST /elections/:id/vote` | G, S |
+| `GET /extracurriculars/:id/members` | A, G |
+| `POST /extracurriculars/:id/members`, `DELETE .../members/:studentId` | A, S (hanya dirinya; `me`) |
+| `GET /exams` | A, G (kelas yang diampu), S (kelasnya, tanpa token) |
+| `POST, PUT, DELETE /exams`, `GET /exams/:id`, `GET /exams/:id/results` | A, G |
+| `GET /exams/:id/monitor`, `POST /exams/:id/collect` | A, G |
+| `GET /exams/:id/essays`, `PUT /exams/:id/essay-scores` | A, G |
+| `POST /exams/:id/open`, `POST /exams/:id/save`, `POST /exams/:id/submit` | S |
+| `GET /grades/leger`, `PUT /grades` | A, G |
+| `GET /grades/mine` | S, W |
+| `GET /exam-cards` / `PUT /settings/exam-card` | A, S, W / A |
+| `GET, POST /counseling-tickets` / `POST /counseling-tickets/:id/reply` | A (baca), S / A |
+| `GET /bills` / `POST /bills`, `POST /bills/:id/pay`, `/unpay`, `DELETE /bills/:id` | A, S, W / A |
+| `POST /applicants/:id/accept`, `GET /classes/:id/history`, `POST /classes/:id/promote` | A |
+| `GET /options` (pilihan untuk formulir) | A, G |
+| `GET /notifications`, `POST /notifications/read` | A, G, S, W |
+| `POST /files?purpose=&name=`, `GET /files/:id` | tergantung jenis dan data yang menunjuk berkas |
+| `PUT /classes/:id`, `DELETE /classes/:id` (ditolak bila sudah ada riwayat) | A |
+| `GET /majors` / ubah | A, G, S, W / A |
+| `POST /students/import`, `PUT /students/:id/photo` | A |
+| `GET /report-cards/choices`, `GET /report-cards` | A, G (kelas perwalian), S dan W (miliknya) |
+| `PUT /report-cards/note` | A, G (wali kelas) |
+| `GET /settings/grading` / ubah | A, G, S, W / A |
+| `GET, PUT /settings/admission` | A |
+| `GET /settings/payment` / ubah | A, S, W / A |
+| `GET /submissions` / `PUT /materials/:id/submission` | S, W / S |
+| `GET /materials/:id/submissions`, `POST /submissions/:id/grade` | A, G (materinya) |
+| `GET /book-loans` | A, S, W |
+| `POST /books/:id/borrow`, `POST /book-loans/:id/cancel` | S |
+| `POST /books/:id/lend`, `POST /book-loans/:id/approve`, `/reject`, `/return` | A |
+| `POST /bills/:id/confirmations` | S, W |
+| `POST /payment-confirmations/:id/approve`, `/reject` | A |
+| `GET /canteen-orders` | A (semua), G dan S (miliknya) |
+| `POST /canteen-orders`, `POST /canteen-orders/:id/cancel` | G, S |
+| `POST /canteen-orders/:id/status` | A |
+
+Batasan tiap modul: [ADR 0007](../architecture/decisions/0007-school-modules-scope.md) dan [ADR 0008](../architecture/decisions/0008-school-modules-development.md).
+
+## Berkas
+
+`POST /files` menerima isi berkas mentah (`Content-Type: application/octet-stream`), maksimal 5 MB, dan mengembalikan `id`. Berkas lalu dipasang pada data lewat field seperti `fileId` atau `imageFileId`; unggahan yang tidak dipasang dihapus setelah sehari. Gambar dikirim `inline`, jenis lain sebagai unduhan.
+
+`PUT` mengganti seluruh isi: field opsional yang tidak dikirim menjadi kosong, termasuk gambar dan lampiran. `POST /agenda-events` menerima `repeat` (`WEEKLY`/`MONTHLY`) dengan `repeatCount`; `DELETE /agenda-events/:id?series=true` menghapus serangkaian. Daftar berhalaman memakai `cursor` dan `limit` (maks. 100). `GET /agenda-events` menerima `period=upcoming|past` dan `category`. Tanggal agenda `YYYY-MM-DD` dan jam `HH:MM` mengikuti zona waktu sekolah.

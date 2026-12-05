@@ -5,9 +5,25 @@ import { AcademicsController } from './academics/academics.controller.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { AuthService } from './auth/auth.service.js';
+import { BulletinController } from './bulletin/bulletin.controller.js';
+import { BulletinService } from './bulletin/bulletin.service.js';
 import { EnvelopeInterceptor, ErrorFilter } from './common/http.js';
 import { DatabaseModule } from './database/db.js';
+import { FilesController } from './files/files.controller.js';
 import { HealthController } from './health.controller.js';
+import { AdmissionController } from './modules/admission.controller.js';
+import { CanteenController } from './modules/canteen.controller.js';
+import { ExamsController } from './modules/exams.controller.js';
+import { GradesController } from './modules/grades.controller.js';
+import { LibraryController } from './modules/library.controller.js';
+import { NotificationsController } from './modules/notifications.controller.js';
+import { PaymentsController } from './modules/payments.controller.js';
+import { ReportCardsController } from './modules/report-cards.controller.js';
+import { resourceController } from './modules/resource.js';
+import { resources } from './modules/resources.js';
+import { SchoolLifeController } from './modules/school-life.controller.js';
+import { SettingsController } from './modules/settings.controller.js';
+import { SubmissionsController } from './modules/submissions.controller.js';
 import { PlatformController } from './platform/platform.controller.js';
 import { SchoolController } from './school/school.controller.js';
 import { FamilyController, StudentsController } from './students/students.controller.js';
@@ -23,10 +39,25 @@ import { StudentsService } from './students/students.service.js';
     StudentsController,
     FamilyController,
     AcademicsController,
+    BulletinController,
+    ExamsController,
+    GradesController,
+    SchoolLifeController,
+    FilesController,
+    ReportCardsController,
+    SettingsController,
+    SubmissionsController,
+    LibraryController,
+    AdmissionController,
+    PaymentsController,
+    CanteenController,
+    NotificationsController,
+    ...resources.map(resourceController),
   ],
   providers: [
     AuthService,
     StudentsService,
+    BulletinService,
     // Order matters: rate limit first, then authentication and authorization.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

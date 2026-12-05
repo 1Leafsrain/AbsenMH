@@ -2,11 +2,12 @@
 
 import { useParams } from 'next/navigation';
 import { useSession } from '@/components/app-shell';
-import { Field, Form, PageTitle, Panel, Select, Status } from '@/components/ui-kit';
+import { FileField } from '@/components/files';
+import { GuardianContacts } from '@/components/guardian-contacts';
+import { StudentPhoto } from '@/components/student-card';
+import { ConfirmButton, Field, Form, PageTitle, Panel, Select, Status } from '@/components/ui-kit';
 import { api, useApi } from '@/lib/api';
 import { type Guardian, type SchoolClass, type Student, statusLabel } from '@/lib/types';
-
-const relationship = { FATHER: 'Ayah', MOTHER: 'Ibu', OTHER: 'Wali lain' };
 
 export default function StudentDetail() {
   const { id } = useParams<{ id: string }>();
@@ -21,17 +22,37 @@ export default function StudentDetail() {
   return (
     <>
       <PageTitle title={data.fullName} description={`NIS ${data.studentNumber} · ${data.currentClass?.name ?? 'Belum ada kelas'} · ${statusLabel[data.status]}`} />
+      <Panel title="Foto">
+        <div className="flex flex-wrap items-start gap-4">
+          <StudentPhoto student={data} />
+          {admin && (
+            <div className="grid gap-2">
+              <Form
+                key={`upload-${data.photoFileId}`}
+                submit="Simpan foto"
+                onSubmit={async ({ fileId }) => {
+                  await api(`/students/${id}/photo`, { method: 'PUT', body: { fileId } });
+                  student.reload();
+                }}
+              >
+                <FileField label={data.photoFileId ? 'Ganti foto' : 'Unggah foto'} name="fileId" purpose="STUDENT_PHOTO" image required />
+              </Form>
+              {data.photoFileId && (
+                <ConfirmButton
+                  key={`remove-${data.photoFileId}`}
+                  label="Hapus foto"
+                  onConfirm={async () => {
+                    await api(`/students/${id}/photo`, { method: 'PUT', body: { fileId: null } });
+                    student.reload();
+                  }}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      </Panel>
       <Panel title="Orang tua / wali">
-        <Status loading={guardians.loading} error={guardians.error} empty={guardians.data?.length === 0 ? 'Belum ada wali.' : undefined} />
-        <ul className="grid gap-1 text-sm">
-          {guardians.data?.map((item) => (
-            <li key={item.guardianId}>
-              {item.fullName} · {relationship[item.relationship]}
-              {item.phone ? ` · ${item.phone}` : ''}
-              {item.isPrimary ? ' · Utama' : ''}
-            </li>
-          ))}
-        </ul>
+        <GuardianContacts guardians={guardians} />
       </Panel>
       {admin && (
         <>

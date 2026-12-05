@@ -1,0 +1,106 @@
+// Per-school settings for grading, online admission and payment instructions.
+import { Body, Controller, Get, Put } from '@nestjs/common';
+import { z } from 'zod';
+import { audit } from '../audit/audit.js';
+import { actor, Auth, type AuthContext, Roles, tenant } from '../auth/context.js';
+import { text } from '../common/schemas.js';
+import { Db } from '../database/db.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { gradingRules } from './grading.js';
+import { ADMIN, EVERYONE } from './scopes.js';
+
+const percent = z.number().int().min(0).max(100);
+const gradingSchema = z
+  .strictObject({
+    weightAssignment: percent.optional(),
+    weightMidterm: percent.optional(),
+    weightFinal: percent.optional(),
+    passingScore: percent.optional(),
+    reportSigner: text(120).optional(),
+  })
+  .refine(
+    (value) => {
+      const weights = [value.weightAssignment, value.weightMidterm, value.weightFinal];
+      if (weights.every((weight) => weight === undefined)) return true;
+      return weights.every((weight) => weight !== undefined) && weights.reduce((sum, weight) => sum! + weight!, 0) === 100;
+    },
+    { message: 'Isi ketiga bobot dengan jumlah 100, atau kosongkan semuanya.' },
+  );
+const admissionSchema = z.strictObject({ ppdbOpen: z.boolean(), ppdbNote: text(1000).optional() });
+const paymentSchema = z.strictObject({ paymentInfo: text(1000).optional() });
+
+@Controller('settings')
+export class SettingsController {
+  constructor(private readonly db: Db) {}
+
+  @Roles(...EVERYONE)
+  @Get('grading')
+  grading(@Auth() auth: AuthContext) {
+    const scope = tenant(auth);
+    return this.db.run(scope, async (tx) => {
+      const { weights, passingScore, reportSigner } = await gradingRules(tx, scope.schoolId);
+      return {
+        weightAssignment: weights?.ASSIGNMENT ?? null,
+        weightMidterm: weights?.MIDTERM ?? null,
+        weightFinal: weights?.FINAL ?? null,
+        passingScore,
+        reportSigner,
+      };
+    });
+  }
+
+  @Roles(...ADMIN)
+  @Put('grading')
+  saveGrading(@Auth() auth: AuthContext, @Body({ schema: gradingSchema }) body: z.infer<typeof gradingSchema>) {
+    return this.save(auth, 'settings.grading', {
+      weightAssignment: body.weightAssignment ?? null,
+      weightMidterm: body.weightMidterm ?? null,
+      weightFinal: body.weightFinal ?? null,
+      passingScore: body.passingScore ?? null,
+      reportSigner: body.reportSigner ?? null,
+    });
+  }
+
+  @Roles(...ADMIN)
+  @Get('admission')
+  admission(@Auth() auth: AuthContext) {
+    const { schoolId } = tenant(auth);
+    return this.db.run(tenant(auth), async (tx) => {
+      const school = await tx.school.findUniqueOrThrow({ where: { id: schoolId }, select: { code: true } });
+      const settings = await tx.schoolSetting.findUnique({ where: { schoolId }, select: { ppdbOpen: true, ppdbNote: true } });
+      return { code: school.code, ppdbOpen: settings?.ppdbOpen ?? false, ppdbNote: settings?.ppdbNote ?? null };
+    });
+  }
+
+  @Roles(...ADMIN)
+  @Put('admission')
+  saveAdmission(@Auth() auth: AuthContext, @Body({ schema: admissionSchema }) body: z.infer<typeof admissionSchema>) {
+    return this.save(auth, 'settings.admission', { ppdbOpen: body.ppdbOpen, ppdbNote: body.ppdbNote ?? null });
+  }
+
+  /** Shown to families next to their bills, e.g. where to transfer. */
+  @Roles('SCHOOL_ADMIN', 'STUDENT', 'GUARDIAN')
+  @Get('payment')
+  payment(@Auth() auth: AuthContext) {
+    const { schoolId } = tenant(auth);
+    return this.db.run(tenant(auth), async (tx) => {
+      const settings = await tx.schoolSetting.findUnique({ where: { schoolId }, select: { paymentInfo: true } });
+      return { paymentInfo: settings?.paymentInfo ?? null };
+    });
+  }
+
+  @Roles(...ADMIN)
+  @Put('payment')
+  savePayment(@Auth() auth: AuthContext, @Body({ schema: paymentSchema }) body: z.infer<typeof paymentSchema>) {
+    return this.save(auth, 'settings.payment', { paymentInfo: body.paymentInfo ?? null });
+  }
+
+  private save(auth: AuthContext, action: string, data: Omit<Prisma.SchoolSettingUncheckedCreateInput, 'schoolId'>) {
+    const scope = tenant(auth);
+    return this.db.run(scope, async (tx) => {
+      await tx.schoolSetting.upsert({ where: { schoolId: scope.schoolId }, create: { schoolId: scope.schoolId, ...data }, update: data });
+      await audit(tx, { ...actor(auth), action, targetType: 'school', targetId: scope.schoolId });
+      return data;
+    });
+  }
+}

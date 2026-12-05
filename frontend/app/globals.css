@@ -121,6 +121,13 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* The design reference is drawn at 1600px wide: scale with the window so the layout keeps its proportions. */
+@media (min-width: 1024px) {
+  html {
+    font-size: clamp(12px, 0.5rem + 0.5vw, 20px);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

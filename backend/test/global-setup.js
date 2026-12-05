@@ -18,7 +18,7 @@ export default async function globalSetup() {
   const owner = new pg.Client({ connectionString: TEST_MIGRATION_DATABASE_URL });
   await owner.connect();
   await owner.query(
-    'TRUNCATE audit_logs, class_students, classes, academic_years, student_guardians, guardians, teachers, students, memberships, sessions, users, schools CASCADE',
+    'TRUNCATE audit_logs, announcements, agenda_events, subjects, books, elections, files, majors, canteen_orders, notification_reads, class_students, classes, academic_years, student_guardians, guardians, teachers, students, memberships, sessions, users, schools CASCADE',
   );
   await owner.end();
 }

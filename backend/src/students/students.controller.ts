@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Auth, type AuthContext, Roles, tenant } from '../auth/context.js';
 import { id } from '../common/schemas.js';
 import { Db } from '../database/db.js';
@@ -7,8 +7,11 @@ import {
   createGuardianSchema,
   type CreateStudent,
   createStudentSchema,
+  type ImportStudents,
+  importSchema,
   type ListStudents,
   listStudentsSchema,
+  photoSchema,
   type UpdateStudent,
   updateStudentSchema,
 } from './students.schemas.js';
@@ -28,6 +31,23 @@ export class StudentsController {
   @Post()
   create(@Auth() auth: AuthContext, @Body({ schema: createStudentSchema }) body: CreateStudent) {
     return this.students.create(auth, body);
+  }
+
+  @Roles('SCHOOL_ADMIN')
+  @Post('import')
+  @HttpCode(200)
+  import(@Auth() auth: AuthContext, @Body({ schema: importSchema }) body: ImportStudents) {
+    return this.students.import(auth, body);
+  }
+
+  @Roles('SCHOOL_ADMIN')
+  @Put(':id/photo')
+  photo(
+    @Auth() auth: AuthContext,
+    @Param('id', { schema: id }) studentId: string,
+    @Body({ schema: photoSchema }) body: { fileId: string | null },
+  ) {
+    return this.students.setPhoto(auth, studentId, body.fileId);
   }
 
   @Roles('SCHOOL_ADMIN', 'TEACHER')

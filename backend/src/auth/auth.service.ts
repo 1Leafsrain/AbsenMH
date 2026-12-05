@@ -1,10 +1,10 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import { audit } from '../audit/audit.js';
 import { loadConfig } from '../config.js';
 import { Db, setScope, type Tx } from '../database/db.js';
 import { actor, type ActiveMembership, type AuthContext } from './context.js';
-import { hashToken, newToken, verifyPassword } from './password.js';
+import { hashPassword, hashToken, newToken, verifyPassword } from './password.js';
 
 export const SESSION_COOKIE = 'sid';
 
@@ -72,6 +72,20 @@ export class AuthService {
       isPlatformAdmin: session.user.isPlatformAdmin,
       membership: memberships.find((m) => m.id === session.activeMembershipId) ?? null,
     };
+  }
+
+  /** Keeps the current session and ends every other one of the same account. */
+  async changePassword(auth: AuthContext, current: string, next: string) {
+    const user = await this.db.global.user.findUniqueOrThrow({ where: { id: auth.userId } });
+    if (!(await verifyPassword(current, user.passwordHash))) throw new BadRequestException('Kata sandi saat ini salah.');
+    if (current === next) throw new BadRequestException('Kata sandi baru harus berbeda.');
+    const passwordHash = await hashPassword(next);
+    await this.db.run({ schoolId: auth.membership?.schoolId, userId: auth.userId }, async (tx) => {
+      await tx.user.update({ where: { id: auth.userId }, data: { passwordHash } });
+      await tx.session.updateMany({ where: { userId: auth.userId, id: { not: auth.sessionId }, revokedAt: null }, data: { revokedAt: new Date() } });
+      await audit(tx, { ...actor(auth), action: 'auth.change_password' });
+    });
+    return { changed: true };
   }
 
   memberships(auth: AuthContext) {

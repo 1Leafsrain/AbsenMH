@@ -14,3 +14,6 @@ ADR berstatus **Proposed** sudah diterapkan di kode tetapi belum disetujui tim. 
 | 8 | Perangkat RFID | Terbuka. Uji sampel dulu (skill `rfid-integration`) |
 | 9 | Kontrak API | Proposed: [ADR 0005](decisions/0005-api-contract.md) |
 | 10 | Pertanyaan klien C-01 sampai C-08 | Terbuka: [kebutuhan](../requirements/README.md) |
+| 11 | Batas awal modul sekolah (ujian, keuangan, berkas, WhatsApp, pemilihan, konseling) | Proposed: [ADR 0007](decisions/0007-school-modules-scope.md) |
+| 12 | Berkas di database, formulir PPDB publik, ujian dengan draf, pembayaran manual | Proposed: [ADR 0008](decisions/0008-school-modules-development.md) |
+| 13 | Penyedia penyimpanan berkas, WhatsApp/email/push, dan pembayaran | Terbuka. Butuh akun, biaya, dan persetujuan pengiriman data ke pihak ketiga |

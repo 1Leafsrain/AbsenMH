@@ -1,15 +1,18 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { z } from 'zod';
 import { audit } from '../audit/audit.js';
 import { createAccount } from '../auth/accounts.js';
 import { actor, type AuthContext, tenant } from '../auth/context.js';
 import { Page } from '../common/http.js';
+import { schoolNow } from '../common/school-time.js';
 import { Db } from '../database/db.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { CreateGuardian, CreateStudent, ListStudents, UpdateStudent } from './students.schemas.js';
+import { claimFile, releaseFiles } from '../files/files.js';
+import type { CreateGuardian, CreateStudent, ImportStudents, ListStudents, UpdateStudent } from './students.schemas.js';
 
 const activeClass = {
   where: { endDate: null },
-  select: { schoolClass: { select: { id: true, name: true } } },
+  select: { schoolClass: { select: { id: true, name: true, major: { select: { name: true } } } } },
 } satisfies Prisma.Student$classesArgs;
 
 const summary = {
@@ -18,6 +21,7 @@ const summary = {
   fullName: true,
   status: true,
   birthDate: true,
+  photoFileId: true,
   classes: activeClass,
 } satisfies Prisma.StudentSelect;
 
@@ -35,7 +39,7 @@ export function toStudent({ classes, birthDate, ...student }: Summary) {
 export const studentSummary = summary;
 
 /** Record-level scope: which students the signed-in role may see. */
-function visibleTo(auth: AuthContext): Prisma.StudentWhereInput {
+export function studentsVisibleTo(auth: AuthContext): Prisma.StudentWhereInput {
   const { schoolId } = tenant(auth);
   switch (auth.membership?.role) {
     case 'SCHOOL_ADMIN':
@@ -58,7 +62,7 @@ export class StudentsService {
   list(auth: AuthContext, query: ListStudents) {
     const where: Prisma.StudentWhereInput = {
       AND: [
-        visibleTo(auth),
+        studentsVisibleTo(auth),
         query.status ? { status: query.status } : {},
         query.q
           ? {
@@ -85,7 +89,7 @@ export class StudentsService {
 
   get(auth: AuthContext, studentId: string) {
     return this.db.run(tenant(auth), async (tx) => {
-      const student = await tx.student.findFirst({ where: { AND: [visibleTo(auth), { id: studentId }] }, select: summary });
+      const student = await tx.student.findFirst({ where: { AND: [studentsVisibleTo(auth), { id: studentId }] }, select: summary });
       if (!student) throw new NotFoundException('Siswa tidak ditemukan.');
       return toStudent(student);
     });
@@ -121,10 +125,79 @@ export class StudentsService {
     });
   }
 
+  setPhoto(auth: AuthContext, studentId: string, fileId: string | null) {
+    const scope = tenant(auth);
+    const where = { schoolId_id: { schoolId: scope.schoolId, id: studentId } };
+    return this.db.run(scope, async (tx) => {
+      const before = await tx.student.findUnique({ where, select: { photoFileId: true } });
+      if (!before) throw new NotFoundException('Siswa tidak ditemukan.');
+      await claimFile(tx, auth, fileId, 'STUDENT_PHOTO', { current: before.photoFileId });
+      const student = await tx.student.update({ where, data: { photoFileId: fileId }, select: summary });
+      if (before.photoFileId !== fileId) await releaseFiles(tx, auth, [before.photoFileId]);
+      await audit(tx, { ...actor(auth), action: 'student.photo', targetType: 'student', targetId: studentId });
+      return toStudent(student);
+    });
+  }
+
+  /** All rows or none: a half-imported file is harder to repair than a rejected one. */
+  import(auth: AuthContext, { rows }: ImportStudents) {
+    const scope = tenant(auth);
+    const { schoolId } = scope;
+    return this.db.run(scope, async (tx) => {
+      const classes = await tx.schoolClass.findMany({
+        where: { schoolId, academicYear: { isActive: true } },
+        select: { id: true, name: true },
+      });
+      const classByName = new Map(classes.map((row) => [row.name.toLowerCase(), row.id]));
+      const taken = new Set(
+        (
+          await tx.student.findMany({
+            where: { schoolId, studentNumber: { in: rows.map((row) => row.studentNumber) } },
+            select: { studentNumber: true },
+          })
+        ).map((row) => row.studentNumber),
+      );
+      const problems: string[] = [];
+      const seen = new Set<string>();
+      const ready = rows.map((row, index) => {
+        const fail = (reason: string) => problems.push(`Baris ${index + 1}: ${reason}`);
+        if (!row.studentNumber || row.studentNumber.length > 30) fail('NIS wajib diisi, maksimal 30 karakter.');
+        else if (seen.has(row.studentNumber)) fail(`NIS ${row.studentNumber} muncul dua kali.`);
+        else if (taken.has(row.studentNumber)) fail(`NIS ${row.studentNumber} sudah terdaftar.`);
+        seen.add(row.studentNumber);
+        if (!row.fullName || row.fullName.length > 150) fail('Nama wajib diisi, maksimal 150 karakter.');
+        if (row.birthDate && !z.iso.date().safeParse(row.birthDate).success) fail('Tanggal lahir harus berformat TTTT-BB-HH.');
+        const classId = row.className ? classByName.get(row.className.toLowerCase()) : undefined;
+        if (row.className && !classId) fail(`Kelas "${row.className}" tidak ada pada tahun ajaran aktif.`);
+        return { ...row, classId };
+      });
+      if (problems.length) throw new BadRequestException({ message: problems.slice(0, 20) });
+
+      const created = await tx.student.createManyAndReturn({
+        data: ready.map((row) => ({
+          schoolId,
+          studentNumber: row.studentNumber,
+          fullName: row.fullName,
+          birthDate: row.birthDate ? new Date(row.birthDate) : null,
+        })),
+        select: { id: true, studentNumber: true },
+      });
+      const idByNumber = new Map(created.map((row) => [row.studentNumber, row.id]));
+      const { today } = await schoolNow(tx, schoolId);
+      await tx.classStudent.createMany({
+        data: ready
+          .filter((row) => row.classId)
+          .map((row) => ({ schoolId, classId: row.classId!, studentId: idByNumber.get(row.studentNumber)!, startDate: today })),
+      });
+      await audit(tx, { ...actor(auth), action: 'student.import', targetType: 'school', targetId: schoolId });
+      return { created: created.length };
+    });
+  }
+
   guardians(auth: AuthContext, studentId: string) {
     const scope = tenant(auth);
     return this.db.run(scope, async (tx) => {
-      const student = await tx.student.findFirst({ where: { AND: [visibleTo(auth), { id: studentId }] }, select: { id: true } });
+      const student = await tx.student.findFirst({ where: { AND: [studentsVisibleTo(auth), { id: studentId }] }, select: { id: true } });
       if (!student) throw new NotFoundException('Siswa tidak ditemukan.');
       const links = await tx.studentGuardian.findMany({
         where: { schoolId: scope.schoolId, studentId },

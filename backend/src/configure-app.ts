@@ -8,6 +8,8 @@ export function configureApp(app: NestExpressApplication) {
   app.set('trust proxy', 'loopback');
   app.use(requestId);
   app.use(requireTrustedOrigin(config.webOrigins));
+  // A student import of 500 rows is larger than the default 100 kB.
+  app.useBodyParser('json', { limit: '300kb' });
   app.setGlobalPrefix('v1');
   app.enableShutdownHooks();
 }

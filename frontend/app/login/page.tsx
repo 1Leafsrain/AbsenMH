@@ -12,7 +12,7 @@ export default function LoginPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-4 px-4 py-8">
-      <Banner greeting="Selamat Datang di" name="Sistem Informasi Sekolah" art={false} />
+      <Banner greeting="Selamat Datang di" name="Sistem Informasi Sekolah" />
       <Panel title="Masuk">
         <Form submit="Masuk" onSubmit={login}>
           <div className="grid gap-3 sm:col-span-2">

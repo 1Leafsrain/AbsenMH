@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useSession } from '@/components/app-shell';
+import { StudentImport } from '@/components/student-import';
 import { Field, Form, PageTitle, Panel, Status } from '@/components/ui-kit';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -80,6 +81,7 @@ export default function Students() {
           </Form>
         </Panel>
       )}
+      {admin && <StudentImport onImported={reload} />}
     </>
   );
 }
