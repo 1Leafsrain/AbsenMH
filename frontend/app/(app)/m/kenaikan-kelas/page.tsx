@@ -6,6 +6,7 @@ import { formatDate } from '@/components/bulletin';
 import { Form, PageTitle, Panel, Select, Status } from '@/components/ui-kit';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, useApi } from '@/lib/api';
+import { percent, type Recap } from '@/lib/attendance';
 import type { Options } from '@/lib/school';
 
 interface Row {
@@ -25,6 +26,8 @@ export default function Promotion() {
   const [chosen, setChosen] = useState<string[]>([]);
   const classId = choice || options.data?.classes[0]?.id || '';
   const history = useApi<Row[]>(classId ? `/classes/${classId}/history` : null);
+  const attendance = useApi<Recap>(admin && classId ? `/attendance/recap?classId=${classId}` : null);
+  const attended = new Map(attendance.data?.students.map((row) => [row.studentId, row]));
   if (!admin) return <Status error="Anda tidak memiliki akses ke halaman ini." />;
   const active = history.data?.filter((row) => !row.endDate) ?? [];
 
@@ -65,6 +68,9 @@ export default function Promotion() {
                 <label key={row.studentId} className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={chosen.includes(row.studentId)} onChange={(event) => setChosen(event.target.checked ? [...chosen, row.studentId] : chosen.filter((item) => item !== row.studentId))} />
                   {row.fullName} ({row.studentNumber})
+                  <span className="text-xs text-muted-foreground">
+                    hadir {percent(attended.get(row.studentId)?.rate ?? null)} · alpa {attended.get(row.studentId)?.counts.ABSENT ?? 0}
+                  </span>
                 </label>
               ))}
             </fieldset>
@@ -73,10 +79,12 @@ export default function Promotion() {
       )}
       {!!history.data?.length && (
         <Panel title="Rekap kelas ini">
+          <Status error={attendance.error} />
+          <p className="mb-2 text-xs text-muted-foreground">Kehadiran dihitung dari absensi harian di kelas ini selama tahun ajarannya.</p>
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow><TableHead>NIS</TableHead><TableHead>Nama</TableHead><TableHead>Masuk</TableHead><TableHead>Keluar</TableHead><TableHead>Kelas sekarang</TableHead></TableRow>
+                <TableRow><TableHead>NIS</TableHead><TableHead>Nama</TableHead><TableHead>Masuk</TableHead><TableHead>Keluar</TableHead><TableHead>Kelas sekarang</TableHead><TableHead>Sakit</TableHead><TableHead>Izin</TableHead><TableHead>Alpa</TableHead><TableHead>% Hadir</TableHead></TableRow>
               </TableHeader>
               <TableBody>
                 {history.data.map((row, index) => (
@@ -86,6 +94,10 @@ export default function Promotion() {
                     <TableCell>{formatDate(row.startDate, { day: 'numeric', month: 'short', year: 'numeric' })}</TableCell>
                     <TableCell>{row.endDate ? formatDate(row.endDate, { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</TableCell>
                     <TableCell>{row.status === 'GRADUATED' ? 'Lulus' : (row.currentClass ?? '-')}</TableCell>
+                    <TableCell>{attended.get(row.studentId)?.counts.SICK ?? 0}</TableCell>
+                    <TableCell>{attended.get(row.studentId)?.counts.EXCUSED ?? 0}</TableCell>
+                    <TableCell>{attended.get(row.studentId)?.counts.ABSENT ?? 0}</TableCell>
+                    <TableCell>{percent(attended.get(row.studentId)?.rate ?? null)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

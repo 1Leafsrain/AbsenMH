@@ -2,7 +2,7 @@
 
 Platform manajemen sekolah multi-tenant dengan target awal 10.000 siswa. Nama proyek masih sementara.
 
-**Status: fondasi MVP 1 dan modul sekolah (selain absensi) berjalan secara lokal.** Belum siap produksi. Belum ada load test, jadi belum ada klaim kapasitas.
+**Status: fondasi MVP 1, modul sekolah, dan absensi manual berjalan secara lokal.** Belum siap produksi. Belum ada load test, jadi belum ada klaim kapasitas.
 
 ## Yang sudah ada
 
@@ -15,16 +15,17 @@ Platform manajemen sekolah multi-tenant dengan target awal 10.000 siswa. Nama pr
 - Kelas dan siswa: jurusan, ubah dan hapus kelas, foto siswa, impor siswa dari CSV.
 - Pembelajaran: mata pelajaran, jadwal pelajaran dan mengajar, materi dan tugas dengan berkas, pengumpulan dan penilaian tugas, modul guru.
 - Ujian dan nilai: bank soal pilihan ganda dan esai, ujian bertoken dengan simpan otomatis, pantauan pengawas, penilaian esai, bobot nilai, leger, rapor siap cetak, kartu ujian.
-- Administrasi: data akademik dan non-akademik, kenaikan kelas, cetak absen kosong, WhatsApp wali lewat tautan, PPDB dengan formulir publik, arsip, tagihan dengan unggah bukti bayar dan kuitansi.
+- Absensi: dicentang manual oleh guru (harian dan per mapel), sakit/izin, rekap dengan cetak dan CSV, lembar absen bulanan, kabar ke wali lewat tautan WhatsApp.
+- Administrasi: data akademik dan non-akademik, kenaikan kelas, WhatsApp wali lewat tautan, PPDB dengan formulir publik, arsip, tagihan dengan unggah bukti bayar dan kuitansi.
 - Layanan: e-perpustakaan dengan peminjaman, pesanan e-kantin, pemilihan digital, konseling, ekstrakurikuler, prestasi, tata tertib, kerja sama, notifikasi dengan tanda sudah dibaca, ganti kata sandi.
 - Pengumuman dan agenda mendukung gambar dan lampiran; agenda bisa berulang dan punya pengingat.
-- Batas tiap modul (pembayaran manual, tanpa pengiriman WhatsApp/email/push, berkas disimpan di database): [ADR 0007](docs/architecture/decisions/0007-school-modules-scope.md) dan [ADR 0008](docs/architecture/decisions/0008-school-modules-development.md).
-- Tampilan mengikuti mockup SMK As-Salafiyah: sidebar, banner, dan dashboard admin, siswa, dan guru ([status fitur](docs/requirements/absensi-mh.md)). Menu "Semua Menu" memuat seluruh halaman per peran. Menu yang fiturnya belum dibuat (absensi) membuka halaman "Fitur ini belum tersedia".
-- **Data contoh:** di mode development, dashboard sekolah `SKAS` diisi angka, grafik, kehadiran, dan foto contoh dari mockup, berlabel "Data contoh". Itu bukan data database. Pengumuman, agenda, jadwal, prestasi, notifikasi, dan isi modul adalah data database (untuk `SKAS` diisi contoh sintetis oleh `pnpm db:seed`; contoh modul dilewati bila sekolah sudah punya mata pelajaran). Sekolah lain hanya menampilkan data asli. Di build produksi data contoh mati, kecuali `NEXT_PUBLIC_DEMO_DATA=1`.
+- Batas tiap modul (pembayaran manual, tanpa pengiriman WhatsApp/email/push, berkas disimpan di database): [ADR 0007](docs/architecture/decisions/0007-school-modules-scope.md), [ADR 0008](docs/architecture/decisions/0008-school-modules-development.md), dan [ADR 0009](docs/architecture/decisions/0009-manual-attendance.md).
+- Tampilan mengikuti mockup SMK As-Salafiyah: sidebar, banner, dan dashboard admin, siswa, dan guru ([status fitur](docs/requirements/absensi-mh.md)). Menu "Semua Menu" memuat seluruh halaman per peran.
+- **Data contoh:** di mode development, dashboard sekolah `SKAS` diisi angka, grafik, dan foto contoh dari mockup, berlabel "Data contoh". Itu bukan data database. Pengumuman, agenda, jadwal, prestasi, notifikasi, dan isi modul adalah data database (untuk `SKAS` diisi contoh sintetis oleh `pnpm db:seed`; contoh modul dilewati bila sekolah sudah punya mata pelajaran). Sekolah lain hanya menampilkan data asli. Di build produksi data contoh mati, kecuali `NEXT_PUBLIC_DEMO_DATA=1`.
 
 ## Yang belum ada
 
-Absensi (termasuk RFID), lupa/reset kata sandi, MFA, payment gateway, pengiriman WhatsApp/email/push, mode ujian offline penuh, object storage dan pemindaian virus, undangan akun lintas sekolah, memilih wali yang sudah ada dari UI, tes end-to-end otomatis (Playwright), CI, load test (k6), dan deployment. Rinciannya di [docs/requirements](docs/requirements/README.md).
+Absensi RFID dan Face ID, pelanggaran siswa, absensi guru, lupa/reset kata sandi, MFA, payment gateway, pengiriman WhatsApp/email/push, mode ujian offline penuh, object storage dan pemindaian virus, undangan akun lintas sekolah, memilih wali yang sudah ada dari UI, tes end-to-end otomatis (Playwright), CI, load test (k6), dan deployment. Rinciannya di [docs/requirements](docs/requirements/README.md).
 
 ## Menjalankan di komputer lokal
 

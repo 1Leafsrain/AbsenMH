@@ -95,6 +95,8 @@ model School {
   partnerships      Partnership[]
   bills             Bill[]
 
+  attendanceMarks      AttendanceMark[]
+  leaveRequests        LeaveRequest[]
   files                StoredFile[]
   majors               Major[]
   examSessions         ExamSession[]
@@ -179,6 +181,9 @@ model Student {
   reportNotes  ReportNote[]
   submissions  Submission[]
   bookLoans    BookLoan[]
+
+  attendance    AttendanceMark[]
+  leaveRequests LeaveRequest[]
 
   attempts          ExamAttempt[]
   grades            Grade[]
@@ -281,6 +286,7 @@ model SchoolClass {
   lessons         Lesson[]
   materials       Material[]
   exams           Exam[]
+  attendance      AttendanceMark[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, academicYearId, name])
@@ -405,6 +411,8 @@ model Subject {
   questions Question[]
   exams     Exam[]
   grades    Grade[]
+
+  attendance AttendanceMark[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, code])
@@ -890,6 +898,19 @@ enum ReviewStatus {
   REJECTED
 }
 
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  SICK
+  EXCUSED
+  ABSENT
+}
+
+enum LeaveKind {
+  SICK
+  EXCUSED
+}
+
 enum OrderStatus {
   PENDING
   READY
@@ -1065,6 +1086,58 @@ model PaymentConfirmation {
   @@index([schoolId, status, createdAt])
   @@index([schoolId, fileId], map: "payment_confirmations_file")
   @@map("payment_confirmations")
+}
+
+/// One student on one school day. Without a subject it is the daily roll call, otherwise a lesson.
+/// The unique key treats a missing subject as a value (NULLS NOT DISTINCT, set in the migration).
+model AttendanceMark {
+  id               String           @id @default(uuid()) @db.Uuid
+  schoolId         String           @map("school_id") @db.Uuid
+  classId          String           @map("class_id") @db.Uuid
+  studentId        String           @map("student_id") @db.Uuid
+  subjectId        String?          @map("subject_id") @db.Uuid
+  date             DateTime         @db.Date
+  status           AttendanceStatus
+  note             String?
+  recordedByUserId String           @map("recorded_by_user_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  school      School      @relation(fields: [schoolId], references: [id])
+  schoolClass SchoolClass @relation(fields: [schoolId, classId], references: [schoolId, id])
+  student     Student     @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  subject     Subject?    @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: NoAction)
+
+  @@unique([schoolId, studentId, date, subjectId], map: "attendance_marks_one_per_day")
+  @@index([schoolId, classId, date])
+  @@index([schoolId, date])
+  @@index([schoolId, subjectId])
+  @@map("attendance_marks")
+}
+
+/// Notice that a student is sick or has permission to stay away, reviewed by the homeroom teacher.
+model LeaveRequest {
+  id                String       @id @default(uuid()) @db.Uuid
+  schoolId          String       @map("school_id") @db.Uuid
+  studentId         String       @map("student_id") @db.Uuid
+  kind              LeaveKind
+  startDate         DateTime     @map("start_date") @db.Date
+  endDate           DateTime     @map("end_date") @db.Date
+  reason            String
+  status            ReviewStatus @default(PENDING)
+  requestedByUserId String       @map("requested_by_user_id") @db.Uuid
+  reviewedByUserId  String?      @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt        DateTime?    @map("reviewed_at")
+  reviewNote        String?      @map("review_note")
+  createdAt         DateTime     @default(now()) @map("created_at")
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  student Student @relation(fields: [schoolId, studentId], references: [schoolId, id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, studentId, startDate])
+  @@index([schoolId, status, createdAt])
+  @@map("leave_requests")
 }
 
 /// A canteen pre-order, paid in cash at the counter. Names and prices are copied at order time.

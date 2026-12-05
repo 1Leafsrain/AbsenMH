@@ -8,7 +8,8 @@ Aplikasi web Next.js (App Router), Tailwind CSS, shadcn/ui. Cara menjalankan ada
 - Unggah berkas: `components/files.tsx` (`FileField` dipakai di dalam `Form`) dan `uploadFile` di `lib/api.ts`.
 - Layar ujian siswa (`components/exam-sitting.tsx`) menyimpan cadangan jawaban di `localStorage` dan menghapusnya setelah terkumpul.
 - `app/(app)/dashboard/` satu berkas per peran (`admin-home.tsx`, `student-home.tsx`, `teacher-home.tsx`).
-- `lib/menu.ts` menu sidebar per peran. Fitur yang belum dibuat didaftarkan dengan `soon()` dan membuka `/fitur/<slug>`.
+- `lib/menu.ts` menu sidebar per peran.
+- Absensi: `components/attendance-roll.tsx` (centang guru), `attendance-family.tsx` (siswa dan wali), `attendance-widgets.tsx` (dashboard), `lib/attendance.ts` (label dan ekspor CSV yang menetralkan rumus). Halaman `m/absensi`, `m/izin`, `m/rekap-absen`, `m/cetak-absen`.
 - `components/dashboard-ui.tsx` banner, kartu, dan daftar; `components/charts.tsx` grafik SVG tanpa pustaka tambahan.
 - `app/(app)/pengumuman/` dan `app/(app)/agenda/`; potongan yang dipakai dashboard ada di `components/bulletin.tsx`.
 - `app/(app)/m/` modul sekolah. Daftar sederhana dibuat dari definisi di `lib/resource-defs.tsx` lewat `components/resource-page.tsx` (rute `/m/[slug]`); alur khusus (ujian, nilai, keuangan, dan lainnya) punya halaman sendiri. Halaman baru didaftarkan di `pages` pada `lib/menu.ts` agar muncul di "Semua Menu".

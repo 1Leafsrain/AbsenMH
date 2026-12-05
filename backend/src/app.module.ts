@@ -11,10 +11,12 @@ import { EnvelopeInterceptor, ErrorFilter } from './common/http.js';
 import { DatabaseModule } from './database/db.js';
 import { FilesController } from './files/files.controller.js';
 import { HealthController } from './health.controller.js';
+import { AttendanceController } from './modules/attendance.controller.js';
 import { AdmissionController } from './modules/admission.controller.js';
 import { CanteenController } from './modules/canteen.controller.js';
 import { ExamsController } from './modules/exams.controller.js';
 import { GradesController } from './modules/grades.controller.js';
+import { LeaveRequestsController } from './modules/leave-requests.controller.js';
 import { LibraryController } from './modules/library.controller.js';
 import { NotificationsController } from './modules/notifications.controller.js';
 import { PaymentsController } from './modules/payments.controller.js';
@@ -52,6 +54,8 @@ import { StudentsService } from './students/students.service.js';
     PaymentsController,
     CanteenController,
     NotificationsController,
+    AttendanceController,
+    LeaveRequestsController,
     ...resources.map(resourceController),
   ],
   providers: [

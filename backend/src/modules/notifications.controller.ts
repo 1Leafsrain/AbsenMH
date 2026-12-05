@@ -42,6 +42,11 @@ async function collect(tx: Tx, auth: AuthContext): Promise<Item[]> {
     queue('overdue', await tx.bookLoan.count({ where: { ...school, status: 'BORROWED', dueDate: { lt: today } } }), 'buku terlambat dikembalikan', 'E-Perpus', '/m/pinjam-buku');
     queue('orders', await tx.canteenOrder.count({ where: { ...school, status: 'PENDING' } }), 'pesanan kantin belum disiapkan', 'E-Kantin', '/m/pesanan-kantin');
   }
+  if (role === 'SCHOOL_ADMIN' || role === 'TEACHER') {
+    // For a teacher this is the homeroom class only, the same people who may decide.
+    const notices = await tx.leaveRequest.count({ where: { ...school, status: 'PENDING', student: studentsVisibleTo(auth) } });
+    queue('leave', notices, 'pengajuan sakit/izin menunggu diputuskan', 'Sakit & Izin', '/m/izin');
+  }
   if (role === 'TEACHER') {
     const waiting = await tx.submission.count({ where: { ...school, gradedAt: null, material: { authorUserId: auth.userId } } });
     queue('submissions', waiting, 'tugas siswa belum dinilai', 'Materi & Tugas', '/m/materi');
@@ -88,6 +93,25 @@ async function collect(tx: Tx, auth: AuthContext): Promise<Item[]> {
       include: { bill: { select: { title: true } } }, take: 3,
     });
     items.push(...rejected.map((row) => ({ id: `rejected:${row.id}`, title: `Bukti pembayaran ditolak: ${row.bill.title}`, detail: 'Keuangan', date: on(row.reviewedAt!), href: '/m/keuangan' })));
+  }
+  if (role === 'STUDENT' || role === 'GUARDIAN') {
+    const missed = await tx.attendanceMark.findMany({
+      where: { ...school, status: 'ABSENT', date: { gte: inDays(-7) }, student: studentsVisibleTo(auth) },
+      include: { student: { select: { fullName: true } }, subject: { select: { name: true } } },
+      orderBy: { date: 'desc' }, take: 5,
+    });
+    items.push(...missed.map((row) => ({
+      id: `absent:${row.id}`, title: `Tercatat alpa: ${row.student.fullName}`,
+      detail: row.subject ? `Pelajaran ${row.subject.name}` : 'Absensi harian', date: day(row.date), href: '/m/absensi',
+    })));
+    const decided = await tx.leaveRequest.findMany({
+      where: { ...school, reviewedAt: { gte: inDays(-7) }, requestedByUserId: auth.userId, student: studentsVisibleTo(auth) },
+      orderBy: { reviewedAt: 'desc' }, take: 3,
+    });
+    items.push(...decided.map((row) => ({
+      id: `leave:${row.id}:${row.status}`, title: `Pengajuan ${row.kind === 'SICK' ? 'sakit' : 'izin'} ${row.status === 'APPROVED' ? 'disetujui' : 'ditolak'}`,
+      detail: 'Sakit & Izin', date: on(row.reviewedAt!), href: '/m/izin',
+    })));
   }
   const announcements = await tx.announcement.findMany({
     where: { ...school, ...audienceOf(auth), createdAt: { gte: inDays(-14) } }, orderBy: { createdAt: 'desc' }, take: 5,

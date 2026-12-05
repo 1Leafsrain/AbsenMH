@@ -38,12 +38,6 @@ const demo = {
     },
     photo: `${skas}/photo-student.jpg`,
     major: 'Teknik Komputer Jaringan',
-    attendance: [
-      { label: 'Hadir', value: 22, color: '#16a34a' },
-      { label: 'Izin', value: 1, color: '#1d6ff2' },
-      { label: 'Sakit', value: 1, color: '#f59e0b' },
-      { label: 'Alfa', value: 0, color: '#94a3b8' },
-    ],
     /** Decoration for real announcements, which cannot carry a picture yet. */
     newsImages: [`${skas}/news.jpg`, `${skas}/info-1.jpg`, `${skas}/info-2.jpg`],
   },
@@ -51,18 +45,10 @@ const demo = {
     motto: 'Bersama Membangun Pendidikan yang Lebih Baik',
     stats: {
       students: { value: '1.248', trend: '+2,5%', direction: 'up' },
-      attendance: { value: '96%', trend: '+1,0%', direction: 'up' },
       classes: { value: '36', trend: '0,0%', direction: 'flat' },
     },
-    attendanceByClass: [
-      { label: 'X TKJ 1', value: 92 },
-      { label: 'X RPL 1', value: 95 },
-      { label: 'X DKV 1', value: 90 },
-      { label: 'X MP 1', value: 97 },
-    ],
     /** Decoration for real announcements, which cannot carry a picture yet. */
     newsImages: [`${skas}/info-1.jpg`, `${skas}/info-2.jpg`, `${skas}/info-3.jpg`],
-    reminder: 'Lengkapi\nrekap absensi kelas hari ini ya!',
   },
 };
 

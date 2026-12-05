@@ -8,8 +8,6 @@ import {
   ChartColumn,
   ChevronRight,
   ClipboardCheck,
-  ClipboardList,
-  Clock,
   FileCheck,
   Info,
   Library,
@@ -21,12 +19,14 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useSession } from '@/components/app-shell';
+import { ClassAttendance, RollReminder, useAttendance } from '@/components/attendance-widgets';
 import { type BulletinState, postedOn, Thumbnail, UpcomingAgenda, useBulletin } from '@/components/bulletin';
 import { Bars } from '@/components/charts';
-import { ComingSoon, MoreLink, Period, QuickAccess, StatCard, StatRow, type Tone, Widget } from '@/components/dashboard-ui';
+import { MoreLink, Period, QuickAccess, StatCard, StatRow, type Tone, Widget } from '@/components/dashboard-ui';
 import { TodayLessons } from '@/components/today-lessons';
 import { Status } from '@/components/ui-kit';
 import { useApi } from '@/lib/api';
+import { percent } from '@/lib/attendance';
 import type { Demo } from '@/lib/demo';
 import type { SchoolClass } from '@/lib/types';
 import { WelcomeBanner } from './welcome-banner';
@@ -36,7 +36,7 @@ const lower = 'grid gap-4 xl:grid-cols-[499fr_449fr_352fr]';
 const fallbackMotto = 'Bersama Membangun Pendidikan yang Lebih Baik';
 
 const shortcuts: { label: string; icon: typeof Users; href: string; tone: Tone }[] = [
-  { label: 'Absensi Siswa', icon: UsersRound, href: '/fitur/absensi', tone: 'blue' },
+  { label: 'Absensi Siswa', icon: UsersRound, href: '/m/absensi', tone: 'blue' },
   { label: 'Ujian Sekolah', icon: FileCheck, href: '/m/ujian', tone: 'purple' },
   { label: 'Pemilihan Ketua', icon: Vote, href: '/m/pemilihan', tone: 'green' },
   { label: 'E-Perpus', icon: Library, href: '/m/e-perpus', tone: 'orange' },
@@ -70,12 +70,20 @@ function useModuleCard(): Card {
   return { value, trend: 'Lihat Modul', direction: 'flat', href: '/m/modul-mengajar' };
 }
 
-function Statistics({ values }: { values: Record<'students' | 'attendance' | 'classes', Card> }) {
+/** Average of this month's daily roll calls in the teacher's homeroom classes. */
+function useAttendanceCard(): Card {
+  const { data, error } = useAttendance();
+  const value = data ? percent(data.overall?.rate ?? null) : error ? '-' : '…';
+  return { value, note: 'perwalian, bulan ini', href: '/m/rekap-absen' };
+}
+
+function Statistics({ values }: { values: Record<'students' | 'classes', Card> }) {
   const modules = useModuleCard();
+  const attendance = useAttendanceCard();
   return (
     <StatRow>
       <StatCard square label="Total Siswa" icon={Users} filled tone="blue" href="/siswa" {...values.students} />
-      <StatCard square label="Kehadiran Rata-rata" icon={CalendarCheck} tone="green" {...values.attendance} />
+      <StatCard square label="Kehadiran Rata-rata" icon={CalendarCheck} tone="green" {...attendance} />
       <StatCard square label="Jumlah Kelas" icon={ClipboardCheck} tone="orange" href="/kelas" {...values.classes} />
       <StatCard square label="Modul Mengajar" icon={BookOpen} tone="purple" {...modules} />
     </StatRow>
@@ -129,39 +137,18 @@ function SampleContent({ demo, bulletin }: { demo: Demo['teacher']; bulletin: Bu
       <Statistics
         values={{
           students: demo.stats.students,
-          attendance: demo.stats.attendance,
           classes: demo.stats.classes,
         }}
       />
       <div className={upper}>
-        <Widget
-          navy
-          title="Rekap Kehadiran Kelas"
-          icon={ChartColumn}
-          action={<Period className="border-0 bg-transparent px-0 shadow-none">Hari Ini</Period>}
-        >
-          <Bars items={demo.attendanceByClass} max={100} suffix="%" />
-        </Widget>
+        <AttendanceByClass />
         <TeachingToday bulletin={bulletin} />
         <SchoolNews bulletin={bulletin} images={demo.newsImages} />
       </div>
       <div className={lower}>
         <Shortcuts />
         <Agenda bulletin={bulletin} />
-        <Reminder>
-          <div className="flex flex-1 items-center gap-6 px-3">
-            <span aria-hidden className="relative shrink-0 text-[#0e2d68]">
-              <ClipboardList className="size-28 fill-white" strokeWidth={1.6} />
-              <Clock className="absolute -right-3 -bottom-1 size-14 rounded-full fill-white" strokeWidth={2} />
-            </span>
-            <div className="grid justify-items-start gap-4">
-              <p className="max-w-[12rem] text-[0.98rem] leading-snug font-bold whitespace-pre-line">{demo.reminder}</p>
-              <Link href="/fitur/absensi" className="rounded-full bg-[#0b2457] px-8 py-2 text-[0.8rem] font-semibold whitespace-nowrap text-white hover:bg-[#143a85]">
-                Lihat Detail →
-              </Link>
-            </div>
-          </div>
-        </Reminder>
+        <Reminder />
       </div>
     </>
   );
@@ -176,7 +163,6 @@ function LiveContent({ bulletin }: { bulletin: BulletinState }) {
       <Statistics
         values={{
           students: { value: classes.data ? total : '…', note: 'di kelas perwalian' },
-          attendance: {},
           classes: { value: classes.data ? active.length : '…', note: 'kelas perwalian' },
         }}
       />
@@ -191,9 +177,7 @@ function LiveContent({ bulletin }: { bulletin: BulletinState }) {
       <div className={lower}>
         <Shortcuts />
         <Agenda bulletin={bulletin} />
-        <Reminder>
-          <ComingSoon>Pengingat rekap absensi menyusul bersama fitur absensi.</ComingSoon>
-        </Reminder>
+        <Reminder />
       </div>
     </>
   );
@@ -207,10 +191,20 @@ function TeachingToday({ bulletin }: { bulletin: BulletinState }) {
   );
 }
 
-function Reminder({ children }: { children: React.ReactNode }) {
+function AttendanceByClass() {
+  const summary = useAttendance();
+  return (
+    <Widget navy title="Rekap Kehadiran Kelas" icon={ChartColumn} action={<Period className="border-0 bg-transparent px-0 shadow-none">Bulan Ini</Period>}>
+      <ClassAttendance summary={summary} />
+    </Widget>
+  );
+}
+
+function Reminder() {
+  const summary = useAttendance();
   return (
     <Widget title="Pengingat untuk Guru" icon={Bell} iconClass="fill-[#0e2d68] text-[#0e2d68]" className="border-white bg-gradient-to-br from-[#dbe7fd] to-[#cfdefb]">
-      {children}
+      <RollReminder summary={summary} />
     </Widget>
   );
 }

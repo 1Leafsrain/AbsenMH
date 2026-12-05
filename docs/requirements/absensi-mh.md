@@ -9,14 +9,15 @@ Sumber: PDF desain SMK As-Salafiyah Cirebon (tidak disimpan di repositori). Isin
 | Data kelas | Ada | Lihat, tambah, ubah, hapus (bila belum ada riwayat), jurusan, penempatan siswa |
 | Data siswa | Sebagian | Lihat, cari, tambah, ubah nama/status, wali, foto, impor CSV; jurusan mengikuti kelas. Biodata lengkap belum |
 | Info dan data PPDB | Sebagian | Formulir publik dan pencatatan petugas; diterima menjadi siswa. Unggah dokumen pendaftar belum |
-| Absensi siswa dan per mapel (centang manual guru) | Belum | Ditunda atas permintaan tim. Mapel dan jadwal sudah ada |
+| Absensi siswa dan per mapel (centang manual guru) | Ada | Harian oleh wali kelas, per mapel oleh pengajar; siswa dan wali melihat miliknya ([ADR 0009](../architecture/decisions/0009-manual-attendance.md)) |
 | Absensi Face ID dan foto kegiatan | Belum | Perlu keputusan, lihat di bawah |
-| Sakit/izin, pelanggaran | Belum | |
+| Data siswa sakit/izin | Ada | Pengajuan oleh siswa atau wali, diputuskan wali kelas atau admin. Tanpa unggah surat dokter |
+| Pelanggaran siswa | Belum | |
 | Data akademik dan non-akademik | Sebagian | Catatan per siswa |
 | Hari libur, agenda, rapat orang tua | Ada | Admin menulis; semua peran membaca sesuai sasaran. Pengulangan, gambar, lampiran, pengingat di aplikasi |
 | Pengumuman / informasi sekolah (di gambar) | Sebagian | Teks, gambar, lampiran, notifikasi di aplikasi. Kiriman ke ponsel belum |
 | Tata tertib | Ada | |
-| Rekap kenaikan kelas, cetak absen, kirim WhatsApp ke wali | Sebagian | Naik kelas dan lulus; lembar absen kosong untuk dicetak; WhatsApp hanya tautan yang dikirim sendiri |
+| Rekap kenaikan kelas, cetak absen, kirim WhatsApp ke wali | Sebagian | Rekap kehadiran (cetak, CSV, di halaman kenaikan kelas); lembar absen terisi atau kosong; WhatsApp hanya tautan yang dikirim guru, tidak otomatis |
 | Ujian sekolah: dashboard, bank soal, jadwal, hasil, nilai/leger, kartu ujian, login soal | Sebagian | Pilihan ganda dan esai dengan token, simpan otomatis, pantauan, bobot nilai, rapor. Mode offline penuh belum; belum diuji beban |
 | Arsip sekolah | Ada | Dokumen berupa tautan atau berkas (maks. 5 MB) |
 | Pemilihan ketua digital dan guru favorit | Ada | Rahasia; hasil setelah ditutup |

@@ -3,8 +3,9 @@
 import { CalendarCheck, CalendarDays, Megaphone, Users } from 'lucide-react';
 import Link from 'next/link';
 import { switchSchool, useSession } from '@/components/app-shell';
+import { ChildrenAttendance } from '@/components/attendance-widgets';
 import { UpcomingAgenda, useBulletin } from '@/components/bulletin';
-import { ComingSoon, MoreLink, Widget } from '@/components/dashboard-ui';
+import { MoreLink, Widget } from '@/components/dashboard-ui';
 import { StudentSummary } from '@/components/student-card';
 import { Panel, Status } from '@/components/ui-kit';
 import { Button } from '@/components/ui/button';
@@ -37,8 +38,8 @@ function GuardianHome() {
         </div>
       </Widget>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Widget title="Kehadiran Anak" icon={CalendarCheck}>
-          <ComingSoon>Data kehadiran belum dicatat.</ComingSoon>
+        <Widget title="Kehadiran Anak (bulan ini)" icon={CalendarCheck} more={<MoreLink href="/m/absensi" />}>
+          <ChildrenAttendance />
         </Widget>
         <Widget title="Agenda Mendatang" icon={CalendarDays} more={<MoreLink href="/agenda" />}>
           <UpcomingAgenda state={bulletin} />

@@ -16,7 +16,7 @@ Desain tampilan dan daftar fitur dari "Absensi MH.pdf": [absensi-mh.md](absensi-
 | Rilis | Isi | Target | Status |
 |---|---|---|---|
 | MVP 1 | Tenant, user, siswa, kelas | Minggu 6 | Fondasi dibuat, lihat di bawah |
-| MVP 2 | RFID dan absensi | Minggu 10 | Belum |
+| MVP 2 | RFID dan absensi | Minggu 10 | Absensi manual ada ([ADR 0009](../architecture/decisions/0009-manual-attendance.md)); RFID belum |
 | MVP 3 | Akademik dan CBT | Minggu 17 | Belum |
 | MVP 4 | Keuangan dan portal orang tua | Minggu 20 | Belum |
 | MVP 5 | E-learning dan layanan digital | Minggu 24 | Belum |

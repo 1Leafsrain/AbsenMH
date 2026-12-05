@@ -243,17 +243,6 @@ export function Widget({
   );
 }
 
-export function ComingSoon({ children = 'Fitur ini belum tersedia.' }: { children?: ReactNode }) {
-  return (
-    <div className="grid min-h-28 flex-1 place-items-center rounded-xl border border-dashed bg-muted/50 px-3 py-4 text-center">
-      <div>
-        <p className="text-sm font-semibold">Segera hadir</p>
-        <p className="text-xs text-muted-foreground">{children}</p>
-      </div>
-    </div>
-  );
-}
-
 export function QuickAccess({ items, columns }: { items: { label: string; icon: LucideIcon; href: string; tone?: Tone }[]; columns: 4 | 5 }) {
   return (
     <ul className={cn('grid flex-1 grid-cols-3 gap-2', columns === 5 ? 'sm:grid-cols-5' : 'sm:grid-cols-4')}>

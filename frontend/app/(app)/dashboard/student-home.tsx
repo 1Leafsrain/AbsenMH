@@ -25,9 +25,9 @@ import {
 import Link from 'next/link';
 import { useState } from 'react';
 import { useSession } from '@/components/app-shell';
+import { OwnAttendance } from '@/components/attendance-widgets';
 import { type BulletinState, count, PostedOn, Thumbnail, UpcomingAgenda, useBulletin } from '@/components/bulletin';
-import { Donut } from '@/components/charts';
-import { ComingSoon, MoreLink, Period, QuickAccess, StatCard, StatRow, Widget } from '@/components/dashboard-ui';
+import { MoreLink, Period, QuickAccess, StatCard, StatRow, Widget } from '@/components/dashboard-ui';
 import { StudentSummary } from '@/components/student-card';
 import { TodayLessons } from '@/components/today-lessons';
 import { Status } from '@/components/ui-kit';
@@ -41,7 +41,7 @@ const upper = 'grid gap-3.5 xl:grid-cols-[426fr_392fr_473fr]';
 const middle = 'grid gap-3.5 xl:grid-cols-[426fr_511fr_355fr]';
 
 const shortcuts = [
-  { label: 'Absensi Siswa', icon: Fingerprint, href: '/fitur/absensi-siswa' },
+  { label: 'Absensi Siswa', icon: Fingerprint, href: '/m/absensi' },
   { label: 'Ujian Digital', icon: FileCheck, href: '/m/ujian' },
   { label: 'Jadwal Mengajar', icon: CalendarDays, href: '/m/jadwal' },
   { label: 'E-Perpus', icon: BookOpen, href: '/m/e-perpus' },
@@ -122,6 +122,14 @@ function Shortcuts() {
   );
 }
 
+function AttendanceWidget() {
+  return (
+    <Widget title="Ringkasan Kehadiran" icon={CalendarCheck} action={<Period>Bulan Ini</Period>}>
+      <OwnAttendance />
+    </Widget>
+  );
+}
+
 function Notification() {
   const { data, loading, error } = useApi<Notice[]>('/notifications');
   const text = data ? (data[0]?.title ?? 'Belum ada notifikasi.') : loading ? 'Memuat...' : error;
@@ -174,11 +182,7 @@ function SampleContent({ student, demo, bulletin }: { student: Student; demo: De
             </div>
           </div>
         </Widget>
-        <Widget title="Ringkasan Kehadiran" icon={CalendarCheck} action={<Period>Bulan Ini</Period>}>
-          <div className="grid flex-1 content-center">
-            <Donut parts={demo.attendance} caption="Hadir" />
-          </div>
-        </Widget>
+        <AttendanceWidget />
         <Widget title="Jadwal Pelajaran Hari Ini" icon={CalendarDays} more={<MoreLink href="/m/jadwal" />}>
           <TodayLessons bulletin={bulletin} />
         </Widget>
@@ -205,9 +209,7 @@ function LiveContent({ student, bulletin }: { student: Student; bulletin: Bullet
         <Widget title="Profil Siswa" icon={UserRound} more={<MoreLink href="/profil" label="Lihat Detail" />}>
           <StudentSummary student={student} />
         </Widget>
-        <Widget title="Ringkasan Kehadiran" icon={CalendarCheck}>
-          <ComingSoon>Data kehadiran belum dicatat.</ComingSoon>
-        </Widget>
+        <AttendanceWidget />
         <Widget title="Jadwal Pelajaran Hari Ini" icon={CalendarDays} more={<MoreLink href="/m/jadwal" />}>
           <TodayLessons bulletin={bulletin} />
         </Widget>

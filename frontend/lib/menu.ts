@@ -51,13 +51,6 @@ export interface MenuSection {
   items: MenuItem[];
 }
 
-/** Features without a screen yet all open the same "not available" page. */
-export const unbuilt: Record<string, string> = {};
-function soon(label: string, icon: LucideIcon): MenuItem {
-  const slug = label.toLowerCase().replace(/&/g, 'dan').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  unbuilt[slug] = label;
-  return { label, icon, href: `/fitur/${slug}` };
-}
 const item = (label: string, icon: LucideIcon, href: string): MenuItem => ({ label, icon, href });
 
 const home: MenuSection = { items: [item('Dashboard', House, '/dashboard')] };
@@ -71,7 +64,7 @@ const sidebars: Record<Role, MenuSection[]> = {
       items: [
         item('Data Kelas', GraduationCap, '/kelas'),
         item('Data Siswa', Users, '/siswa'),
-        soon('Absensi Siswa', CalendarCheck),
+        item('Absensi Siswa', CalendarCheck, '/m/absensi'),
         item('Data Siswa Akademik & Non Akademik', BookOpen, '/m/data-siswa'),
         item('Jadwal Libur & Agenda', CalendarDays, '/agenda'),
         item('Kerja Sama Sekolah', Handshake, '/m/kerja-sama'),
@@ -94,7 +87,7 @@ const sidebars: Record<Role, MenuSection[]> = {
     {
       title: 'MENU UTAMA',
       items: [
-        soon('Absensi', Users),
+        item('Absensi', Users, '/m/absensi'),
         item('Ujian Sekolah', FileText, '/m/ujian'),
         item('Pemilihan', Vote, '/m/pemilihan'),
         item('E-Perpustakaan', BookOpen, '/m/e-perpus'),
@@ -110,7 +103,7 @@ const sidebars: Record<Role, MenuSection[]> = {
       title: 'MENU UTAMA',
       items: [
         item('Profil Siswa', UserRound, '/profil'),
-        soon('Absensi Siswa', ContactRound),
+        item('Absensi Siswa', ContactRound, '/m/absensi'),
         item('Jadwal & Agenda', CalendarDays, '/agenda'),
         item('Ujian Sekolah', GraduationCap, '/m/ujian'),
         item('Nilai Akademik', GraduationCap, '/m/nilai'),
@@ -139,7 +132,7 @@ const sidebars: Record<Role, MenuSection[]> = {
     {
       title: 'MENU UTAMA',
       items: [
-        soon('Absensi Anak', CalendarCheck),
+        item('Absensi Anak', CalendarCheck, '/m/absensi'),
         item('Jadwal Pelajaran', CalendarClock, '/m/jadwal'),
         item('Nilai Anak', ShieldCheck, '/m/nilai'),
         item('Tagihan', Wallet, '/m/keuangan'),
@@ -150,10 +143,6 @@ const sidebars: Record<Role, MenuSection[]> = {
     },
   ],
 };
-
-// Quick-access tiles for features that are not built yet.
-soon('Absensi', Users);
-soon('Absensi Siswa', CalendarCheck);
 
 const all: Role[] = ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'GUARDIAN'];
 const staff: Role[] = ['SCHOOL_ADMIN', 'TEACHER'];
@@ -178,6 +167,9 @@ const pages = [
   page(['STUDENT'], 'Profil Siswa', UserRound, '/profil'),
   page(all, 'Data Akademik & Non Akademik', ContactRound, '/m/data-siswa'),
   page(admin, 'Kenaikan Kelas', ArrowUpFromLine, '/m/kenaikan-kelas'),
+  page(all, 'Absensi', CalendarCheck, '/m/absensi'),
+  page(all, 'Sakit & Izin', NotebookPen, '/m/izin'),
+  page(staff, 'Rekap Absen', ClipboardList, '/m/rekap-absen'),
   page(staff, 'Cetak Absen', Printer, '/m/cetak-absen'),
   page(staff, 'WhatsApp Wali', MessageCircle, '/m/whatsapp-wali'),
   page(admin, 'PPDB', UserPlus, '/m/ppdb'),

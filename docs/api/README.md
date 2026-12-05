@@ -94,8 +94,16 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `GET /canteen-orders` | A (semua), G dan S (miliknya) |
 | `POST /canteen-orders`, `POST /canteen-orders/:id/cancel` | G, S |
 | `POST /canteen-orders/:id/status` | A |
+| `GET /attendance/classes` | A, G |
+| `GET, PUT /attendance/roll` | A; G (harian: wali kelas; mapel: pengajar mengisi, wali kelas membaca) |
+| `GET /attendance/recap` | A, G (sama dengan hak baca di atas) |
+| `GET /attendance/summary`, `GET /attendance/students/:id` | A, G (kelas perwalian), S dan W (miliknya) |
+| `GET, POST /leave-requests`, `GET /leave-requests/students`, `DELETE /leave-requests/:id` | A, G (kelas perwalian), S dan W (miliknya); tarik hanya oleh pengirim sebelum diputuskan |
+| `POST /leave-requests/:id/review` | A, G (wali kelas) |
 
-Batasan tiap modul: [ADR 0007](../architecture/decisions/0007-school-modules-scope.md) dan [ADR 0008](../architecture/decisions/0008-school-modules-development.md).
+Batasan tiap modul: [ADR 0007](../architecture/decisions/0007-school-modules-scope.md), [ADR 0008](../architecture/decisions/0008-school-modules-development.md), dan [ADR 0009](../architecture/decisions/0009-manual-attendance.md).
+
+`PUT /attendance/roll` hanya menulis siswa yang dikirim (`classId`, `date`, `subjectId` opsional, `entries`). `GET /attendance/recap` tanpa `from`/`to` mencakup tahun ajaran kelas sampai hari ini; rentang sampai 31 hari juga mengembalikan tanda per tanggal.
 
 ## Berkas
 

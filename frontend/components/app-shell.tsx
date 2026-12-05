@@ -99,7 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sections = menuFor(me);
   const links = [...sections.flatMap((section) => section.items), ...accountLinks(role), ...allPages(role)];
   // Module pages check the role themselves.
-  const allowed = pathname.startsWith('/fitur/') || pathname.startsWith('/m/') || links.some(({ href }) => matches(pathname, href));
+  const allowed = pathname.startsWith('/m/') || links.some(({ href }) => matches(pathname, href));
   const current = links.find(({ href }) => matches(pathname, href));
   const dashboard = pathname === '/dashboard';
   const title = dashboard ? (role ? pageTitle[role] : 'Dashboard') : (current?.label ?? 'Sistem Informasi Sekolah');

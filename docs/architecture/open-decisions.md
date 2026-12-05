@@ -17,3 +17,5 @@ ADR berstatus **Proposed** sudah diterapkan di kode tetapi belum disetujui tim. 
 | 11 | Batas awal modul sekolah (ujian, keuangan, berkas, WhatsApp, pemilihan, konseling) | Proposed: [ADR 0007](decisions/0007-school-modules-scope.md) |
 | 12 | Berkas di database, formulir PPDB publik, ujian dengan draf, pembayaran manual | Proposed: [ADR 0008](decisions/0008-school-modules-development.md) |
 | 13 | Penyedia penyimpanan berkas, WhatsApp/email/push, dan pembayaran | Terbuka. Butuh akun, biaya, dan persetujuan pengiriman data ke pihak ketiga |
+| 14 | Absensi manual oleh guru, sakit/izin, aturan koreksi dan pesan WhatsApp | Proposed: [ADR 0009](decisions/0009-manual-attendance.md) |
+| 15 | Face ID dan foto kegiatan, retensi data absensi | Terbuka. Data biometrik anak |

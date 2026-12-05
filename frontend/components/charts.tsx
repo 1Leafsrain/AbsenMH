@@ -73,12 +73,14 @@ export function LineChart({ labels, series, max = 1250, step = 250 }: { labels: 
   );
 }
 
-export function Donut({ parts, caption }: { parts: { label: string; value: number; color: string }[]; caption: string }) {
+/** The middle shows the first part's share unless `headline` says otherwise. */
+export function Donut({ parts, caption, headline }: { parts: { label: string; value: number; color: string }[]; caption: string; headline?: string }) {
   const total = parts.reduce((sum, part) => sum + part.value, 0) || 1;
   const shares = parts.map((part) => (part.value / total) * 100);
+  const middle = headline ?? `${Math.round(shares[0])}%`;
   return (
     <div className="flex items-center justify-around gap-4">
-      <svg viewBox="0 0 140 140" className="size-32 shrink-0" role="img" aria-label={`${Math.round(shares[0])}% ${caption}`}>
+      <svg viewBox="0 0 140 140" className="size-32 shrink-0" role="img" aria-label={`${middle} ${caption}`}>
         <g transform="rotate(-90 70 70)">
           {parts.map((part, index) =>
             part.value ? (
@@ -99,7 +101,7 @@ export function Donut({ parts, caption }: { parts: { label: string; value: numbe
             ) : null,
           )}
         </g>
-        <text x="70" y="70" textAnchor="middle" fontSize="28" fontWeight="800" fill="#0f2447">{`${Math.round(shares[0])}%`}</text>
+        <text x="70" y="70" textAnchor="middle" fontSize="28" fontWeight="800" fill="#0f2447">{middle}</text>
         <text x="70" y="90" textAnchor="middle" fontSize="14" fill="#0f2447">{caption}</text>
       </svg>
       <ul className="grid min-w-28 gap-2.5 text-[0.8rem]">
