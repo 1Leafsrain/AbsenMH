@@ -33,6 +33,8 @@ export const ALLOWED: Record<FilePurpose, { roles: Role[]; types: string[] }> = 
   ATTACHMENT: { roles: ['SCHOOL_ADMIN', 'TEACHER'], types: Object.values(TYPES) },
   SUBMISSION: { roles: ['STUDENT'], types: Object.values(TYPES) },
   PAYMENT_PROOF: { roles: ['STUDENT', 'GUARDIAN'], types: [...IMAGES, 'application/pdf'] },
+  // A doctor's note or letter; it can reveal a child's health, so only the people who handle the notice read it.
+  LEAVE_NOTE: { roles: ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'GUARDIAN'], types: [...IMAGES, 'application/pdf'] },
 };
 
 export const isImage = (mime: string) => IMAGES.includes(mime);
@@ -72,6 +74,7 @@ export const unused = {
   eventDocuments: { none: {} },
   submissions: { none: {} },
   paymentProofs: { none: {} },
+  leaveNotes: { none: {} },
 } satisfies Prisma.StoredFileWhereInput;
 
 /**
@@ -126,5 +129,7 @@ export async function canRead(tx: Tx, auth: AuthContext, file: { id: string; pur
     case 'PAYMENT_PROOF':
       if (role === 'TEACHER') return false;
       return (await tx.paymentConfirmation.count({ where: { ...school, fileId, bill: { student: studentsVisibleTo(auth) } } })) > 0;
+    case 'LEAVE_NOTE':
+      return (await tx.leaveRequest.count({ where: { ...school, fileId, student: studentsVisibleTo(auth) } })) > 0;
   }
 }

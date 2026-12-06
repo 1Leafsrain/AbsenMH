@@ -7,6 +7,7 @@ import { day } from '../common/school-time.js';
 import { id, text } from '../common/schemas.js';
 import { Db, type Tx } from '../database/db.js';
 import { studentsVisibleTo } from '../students/students.service.js';
+import { count } from './attendance.js';
 import { gradingRules, mean, predicate, type Scores, withAverage } from './grading.js';
 import { EVERYONE, roleOf, STAFF } from './scopes.js';
 
@@ -96,6 +97,15 @@ export class ReportCardsController {
         where: { schoolId, studentId: student.id }, select: { extracurricular: { select: { name: true } } },
       });
       const school = await tx.school.findUniqueOrThrow({ where: { id: schoolId }, select: { name: true, address: true } });
+      // Daily roll call only, within the semester. Without the semester 2 start date the split is unknown.
+      const split = year.secondSemesterStart;
+      const range = split
+        ? query.semester === 1
+          ? { gte: year.startDate, lt: split }
+          : { gte: split, lte: year.endDate }
+        : null;
+      const marks = range ? await tx.attendanceMark.findMany({ where: { schoolId, studentId: student.id, subjectId: null, date: range }, select: { status: true } }) : [];
+      const attendance = range ? { ...count(marks) } : null;
       await audit(tx, { ...actor(auth), action: 'report_card.read', targetType: 'student', targetId: student.id });
       return {
         school,
@@ -113,6 +123,7 @@ export class ReportCardsController {
         note: note?.note ?? null,
         achievements: achievements.map((row) => ({ ...row, date: day(row.date) })),
         activities: activities.map((row) => row.extracurricular.name),
+        attendance,
         canWriteNote,
       };
     });

@@ -8,6 +8,7 @@ import { Field, Form, PageTitle, Panel, Select, Status, TextArea } from '@/compo
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, useApi } from '@/lib/api';
+import { type Counts, percent, statusText } from '@/lib/attendance';
 
 const components = { ASSIGNMENT: 'Tugas', MIDTERM: 'UTS', FINAL: 'UAS' } as const;
 type Component = keyof typeof components;
@@ -32,6 +33,8 @@ interface Card {
   note: string | null;
   achievements: { title: string; level: string | null; date: string }[];
   activities: string[];
+  /** Daily roll call of the semester; empty until the school sets when semester 2 begins. */
+  attendance: { counts: Counts; total: number; rate: number | null } | null;
   canWriteNote: boolean;
 }
 
@@ -161,6 +164,14 @@ function ReportCard({ query, yearId }: { query: string; yearId: string }) {
         {data.activities.length > 0 && (
           <p className="text-sm"><strong>Ekstrakurikuler:</strong> {data.activities.join(', ')}</p>
         )}
+        <p className="text-sm">
+          <strong>Kehadiran:</strong>{' '}
+          {data.attendance === null
+            ? 'Belum dapat dihitung. Admin perlu mengisi tanggal mulai semester 2 pada tahun ajaran.'
+            : data.attendance.total === 0
+              ? 'Belum ada absensi harian pada semester ini.'
+              : `${percent(data.attendance.rate)} hadir. ${(['PRESENT', 'LATE', 'SICK', 'EXCUSED', 'ABSENT'] as const).map((status) => `${statusText[status]} ${data.attendance!.counts[status]}`).join(', ')}.`}
+        </p>
         <section className="text-sm">
           <h3 className="font-semibold">Catatan wali kelas</h3>
           <p className="break-words whitespace-pre-line">{data.note ?? '-'}</p>

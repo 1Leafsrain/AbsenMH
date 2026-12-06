@@ -9,24 +9,28 @@ import { day, schoolNow } from '../common/school-time.js';
 import { date, id, text } from '../common/schemas.js';
 import { perSession } from '../common/throttle.js';
 import { Db, type Tx } from '../database/db.js';
+import { claimFile, fileInfo, releaseFiles } from '../files/files.js';
 import type { LeaveKind } from '../generated/prisma/client.js';
 import { studentsVisibleTo } from '../students/students.service.js';
 import { EVERYONE, roleOf, STAFF, wholeSchool } from './scopes.js';
 
 const MAX_LENGTH_DAYS = 31;
 const leaveSchema = z
-  .strictObject({ studentId: id, kind: z.enum(['SICK', 'EXCUSED']), startDate: date, endDate: date, reason: text(500) })
+  .strictObject({ studentId: id, kind: z.enum(['SICK', 'EXCUSED']), startDate: date, endDate: date, reason: text(500), fileId: id.optional() })
   .refine((body) => body.endDate >= body.startDate, { message: 'Tanggal selesai harus setelah tanggal mulai.' });
 const reviewSchema = z.strictObject({ approve: z.boolean(), note: text(300).optional() });
-const listQuery = z.strictObject({ status: z.enum(['PENDING', 'APPROVED', 'REJECTED']).optional() });
+const listQuery = z.strictObject({ status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']).optional() });
 
 /** An approved notice explains absences already ticked; other marks are what the teacher saw and stay. */
-function explainAbsences(tx: Tx, schoolId: string, notice: { studentId: string; kind: LeaveKind; startDate: Date; endDate: Date }) {
+function explainAbsences(tx: Tx, schoolId: string, notice: { id: string; studentId: string; kind: LeaveKind; startDate: Date; endDate: Date }) {
   return tx.attendanceMark.updateMany({
     where: { schoolId, studentId: notice.studentId, status: 'ABSENT', date: { gte: notice.startDate, lte: notice.endDate } },
-    data: { status: notice.kind },
+    data: { status: notice.kind, leaveRequestId: notice.id },
   });
 }
+
+/** Cancelled notices keep their record but no longer count; the other statuses are the stored ones. */
+const shownStatus = (row: { status: string; cancelledAt: Date | null }) => (row.cancelledAt ? ('CANCELLED' as const) : row.status);
 
 @Controller('leave-requests')
 export class LeaveRequestsController {
@@ -53,8 +57,13 @@ export class LeaveRequestsController {
     const staff = STAFF.includes(roleOf(auth));
     return this.db.run(scope, async (tx) => {
       const rows = await tx.leaveRequest.findMany({
-        where: { ...wholeSchool(auth), status: query.status, student: studentsVisibleTo(auth) },
+        where: {
+          ...wholeSchool(auth),
+          ...(query.status === 'CANCELLED' ? { cancelledAt: { not: null } } : query.status ? { status: query.status, cancelledAt: null } : {}),
+          student: studentsVisibleTo(auth),
+        },
         include: {
+          file: fileInfo,
           student: {
             select: { fullName: true, studentNumber: true, classes: { where: { endDate: null }, select: { schoolClass: { select: { name: true } } } } },
           },
@@ -73,9 +82,11 @@ export class LeaveRequestsController {
         startDate: day(row.startDate),
         endDate: day(row.endDate),
         reason: row.reason,
-        status: row.status,
+        status: shownStatus(row),
         reviewNote: row.reviewNote,
+        file: row.file,
         canReview: staff && row.status === 'PENDING',
+        canCancel: staff && row.status === 'APPROVED' && !row.cancelledAt,
         canWithdraw: row.requestedByUserId === auth.userId && row.status === 'PENDING',
       }));
     });
@@ -105,19 +116,20 @@ export class LeaveRequestsController {
         throw new BadRequestException(`Tanggal harus antara ${-earliest} hari yang lalu dan ${latest} hari ke depan.`);
       }
       const overlap = await tx.leaveRequest.findFirst({
-        where: { schoolId, studentId: student.id, status: { in: ['PENDING', 'APPROVED'] }, startDate: { lte: endDate }, endDate: { gte: startDate } },
+        where: { schoolId, studentId: student.id, status: { in: ['PENDING', 'APPROVED'] }, cancelledAt: null, startDate: { lte: endDate }, endDate: { gte: startDate } },
         select: { id: true },
       });
       if (overlap) throw new ConflictException('Sudah ada pengajuan yang mencakup tanggal tersebut.');
+      await claimFile(tx, auth, body.fileId, 'LEAVE_NOTE');
       const notice = { studentId: student.id, kind: body.kind, startDate, endDate };
       const created = await tx.leaveRequest.create({
         data: {
-          schoolId, ...notice, reason: body.reason, requestedByUserId: auth.userId,
+          schoolId, ...notice, reason: body.reason, fileId: body.fileId ?? null, requestedByUserId: auth.userId,
           ...(staff ? { status: 'APPROVED', reviewedByUserId: auth.userId, reviewedAt: new Date() } : {}),
         },
         select: { id: true, status: true },
       });
-      if (staff) await explainAbsences(tx, schoolId, notice);
+      if (staff) await explainAbsences(tx, schoolId, { ...notice, id: created.id });
       await audit(tx, { ...actor(auth), action: 'leave.create', targetType: 'leave_request', targetId: created.id });
       return created;
     });
@@ -134,7 +146,7 @@ export class LeaveRequestsController {
       if (!notice) throw new NotFoundException('Pengajuan tidak ditemukan.');
       const status = body.approve ? ('APPROVED' as const) : ('REJECTED' as const);
       const { count } = await tx.leaveRequest.updateMany({
-        where: { schoolId, id: requestId, status: 'PENDING' },
+        where: { schoolId, id: requestId, status: 'PENDING', cancelledAt: null },
         data: { status, reviewNote: body.note ?? null, reviewedByUserId: auth.userId, reviewedAt: new Date() },
       });
       if (!count) throw new ConflictException('Pengajuan ini sudah diputuskan.');
@@ -144,16 +156,52 @@ export class LeaveRequestsController {
     });
   }
 
+  /**
+   * Staff can take back an approved notice, for example when the child turned out to be at school or the
+   * notice was wrong. The absences it explained go back to "alpa" and each change is kept in the history.
+   */
+  @Roles(...STAFF)
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@Auth() auth: AuthContext, @Param('id', { schema: id }) requestId: string) {
+    const scope = tenant(auth);
+    const { schoolId } = scope;
+    return this.db.run(scope, async (tx) => {
+      const { count } = await tx.leaveRequest.updateMany({
+        where: { schoolId, id: requestId, status: 'APPROVED', cancelledAt: null, student: studentsVisibleTo(auth) },
+        data: { cancelledAt: new Date(), cancelledByUserId: auth.userId },
+      });
+      if (!count) throw new NotFoundException('Pengajuan tidak ditemukan atau tidak dalam keadaan disetujui.');
+      const explained = await tx.attendanceMark.findMany({ where: { schoolId, leaveRequestId: requestId }, select: { id: true, status: true, note: true } });
+      if (explained.length) {
+        await tx.attendanceMark.updateMany({ where: { schoolId, leaveRequestId: requestId }, data: { status: 'ABSENT', leaveRequestId: null } });
+        await tx.attendanceRevision.createMany({
+          data: explained.map((mark) => ({
+            schoolId, markId: mark.id, previousStatus: mark.status, previousNote: mark.note,
+            newStatus: 'ABSENT' as const, newNote: mark.note, changedByUserId: auth.userId,
+          })),
+        });
+      }
+      await audit(tx, { ...actor(auth), action: 'leave.cancel', targetType: 'leave_request', targetId: requestId });
+      return { cancelled: true, restored: explained.length };
+    });
+  }
+
   /** Only the sender can take a notice back, and only before anyone has decided on it. */
   @Roles(...EVERYONE)
   @Delete(':id')
   withdraw(@Auth() auth: AuthContext, @Param('id', { schema: id }) requestId: string) {
     const scope = tenant(auth);
     return this.db.run(scope, async (tx) => {
+      const found = await tx.leaveRequest.findFirst({
+        where: { ...wholeSchool(auth), id: requestId, requestedByUserId: auth.userId, status: 'PENDING' },
+        select: { fileId: true },
+      });
       const { count } = await tx.leaveRequest.deleteMany({
         where: { ...wholeSchool(auth), id: requestId, requestedByUserId: auth.userId, status: 'PENDING' },
       });
       if (!count) throw new NotFoundException('Pengajuan tidak ditemukan atau sudah diputuskan.');
+      await releaseFiles(tx, auth, [found?.fileId]);
       await audit(tx, { ...actor(auth), action: 'leave.withdraw', targetType: 'leave_request', targetId: requestId });
       return { deleted: true };
     });

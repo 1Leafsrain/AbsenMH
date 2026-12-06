@@ -97,6 +97,7 @@ model School {
 
   attendanceMarks      AttendanceMark[]
   leaveRequests        LeaveRequest[]
+  attendanceRevisions  AttendanceRevision[]
   files                StoredFile[]
   majors               Major[]
   examSessions         ExamSession[]
@@ -259,6 +260,8 @@ model AcademicYear {
   startDate DateTime @map("start_date") @db.Date
   endDate   DateTime @map("end_date") @db.Date
   isActive  Boolean  @default(false) @map("is_active")
+  /// First day of semester 2. Without it attendance cannot be split per semester on the report card.
+  secondSemesterStart DateTime? @map("second_semester_start") @db.Date
 
   school      School        @relation(fields: [schoolId], references: [id])
   classes     SchoolClass[]
@@ -698,6 +701,8 @@ model CanteenItem {
   price       Int
   description String?
   available   Boolean @default(true)
+  /// Portions left; empty means the menu is not limited.
+  stock       Int?
 
   school School @relation(fields: [schoolId], references: [id])
 
@@ -877,6 +882,7 @@ enum FilePurpose {
   ATTACHMENT
   SUBMISSION
   PAYMENT_PROOF
+  LEAVE_NOTE
 }
 
 enum QuestionKind {
@@ -942,6 +948,7 @@ model StoredFile {
   eventDocuments        AgendaEvent[]         @relation("eventAttachment")
   submissions           Submission[]          @relation("submissionFile")
   paymentProofs         PaymentConfirmation[] @relation("proofFile")
+  leaveNotes            LeaveRequest[]        @relation("leaveFile")
 
   @@unique([schoolId, id])
   @@index([schoolId, ownerUserId, createdAt])
@@ -1100,19 +1107,44 @@ model AttendanceMark {
   status           AttendanceStatus
   note             String?
   recordedByUserId String           @map("recorded_by_user_id") @db.Uuid
+  /// Set while the mark is an absence that an approved notice turned into sick or permission, so it can be undone.
+  leaveRequestId   String?          @map("leave_request_id") @db.Uuid
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 
-  school      School      @relation(fields: [schoolId], references: [id])
-  schoolClass SchoolClass @relation(fields: [schoolId, classId], references: [schoolId, id])
-  student     Student     @relation(fields: [schoolId, studentId], references: [schoolId, id])
-  subject     Subject?    @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: NoAction)
+  school       School               @relation(fields: [schoolId], references: [id])
+  schoolClass  SchoolClass          @relation(fields: [schoolId, classId], references: [schoolId, id])
+  student      Student              @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  subject      Subject?             @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: NoAction)
+  leaveRequest LeaveRequest?        @relation(fields: [schoolId, leaveRequestId], references: [schoolId, id], onDelete: NoAction)
+  revisions    AttendanceRevision[]
 
+  @@unique([schoolId, id])
   @@unique([schoolId, studentId, date, subjectId], map: "attendance_marks_one_per_day")
   @@index([schoolId, classId, date])
   @@index([schoolId, date])
   @@index([schoolId, subjectId])
+  @@index([schoolId, leaveRequestId])
   @@map("attendance_marks")
+}
+
+/// What a mark said before a teacher or administrator changed it. Rows are only ever added.
+model AttendanceRevision {
+  id               String           @id @default(uuid()) @db.Uuid
+  schoolId         String           @map("school_id") @db.Uuid
+  markId           String           @map("mark_id") @db.Uuid
+  previousStatus   AttendanceStatus @map("previous_status")
+  previousNote     String?          @map("previous_note")
+  newStatus        AttendanceStatus @map("new_status")
+  newNote          String?          @map("new_note")
+  changedByUserId  String           @map("changed_by_user_id") @db.Uuid
+  changedAt        DateTime         @default(now()) @map("changed_at")
+
+  school School         @relation(fields: [schoolId], references: [id])
+  mark   AttendanceMark @relation(fields: [schoolId, markId], references: [schoolId, id])
+
+  @@index([schoolId, markId, changedAt])
+  @@map("attendance_revisions")
 }
 
 /// Notice that a student is sick or has permission to stay away, reviewed by the homeroom teacher.
@@ -1129,14 +1161,22 @@ model LeaveRequest {
   reviewedByUserId  String?      @map("reviewed_by_user_id") @db.Uuid
   reviewedAt        DateTime?    @map("reviewed_at")
   reviewNote        String?      @map("review_note")
+  /// Optional doctor's note or letter.
+  fileId            String?      @map("file_id") @db.Uuid
+  /// Taken back after it had been approved; the absences it explained are restored.
+  cancelledAt       DateTime?    @map("cancelled_at")
+  cancelledByUserId String?      @map("cancelled_by_user_id") @db.Uuid
   createdAt         DateTime     @default(now()) @map("created_at")
 
-  school  School  @relation(fields: [schoolId], references: [id])
-  student Student @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  school  School          @relation(fields: [schoolId], references: [id])
+  student Student         @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  file    StoredFile?     @relation("leaveFile", fields: [schoolId, fileId], references: [schoolId, id], onDelete: NoAction)
+  marks   AttendanceMark[]
 
   @@unique([schoolId, id])
   @@index([schoolId, studentId, startDate])
   @@index([schoolId, status, createdAt])
+  @@index([schoolId, fileId], map: "leave_requests_file")
   @@map("leave_requests")
 }
 
@@ -1162,9 +1202,11 @@ model CanteenOrder {
 }
 
 model CanteenOrderItem {
-  schoolId String @map("school_id") @db.Uuid
-  orderId  String @map("order_id") @db.Uuid
+  schoolId String  @map("school_id") @db.Uuid
+  orderId  String  @map("order_id") @db.Uuid
   position Int
+  /// The menu entry at order time, to give stock back on cancellation. Not a foreign key: menus can be deleted.
+  itemId   String? @map("item_id") @db.Uuid
   name     String
   price    Int
   quantity Int

@@ -60,8 +60,16 @@ export class CanteenController {
       if (menu.length !== body.items.length) throw new ConflictException('Ada menu yang tidak tersedia lagi.');
       const lines = body.items.map((line, position) => {
         const item = menu.find((row) => row.id === line.itemId)!;
-        return { schoolId, position, name: item.name, price: item.price, quantity: line.quantity };
+        return { schoolId, position, itemId: item.id, name: item.name, price: item.price, quantity: line.quantity };
       });
+      // Counted down in the same statement that checks it, so two orders for the last portion cannot both succeed.
+      for (const line of body.items) {
+        if (menu.find((row) => row.id === line.itemId)!.stock === null) continue;
+        const { count } = await tx.canteenItem.updateMany({
+          where: { schoolId, id: line.itemId, stock: { gte: line.quantity } }, data: { stock: { decrement: line.quantity } },
+        });
+        if (!count) throw new ConflictException('Stok salah satu menu tidak cukup.');
+      }
       const total = lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
       const created = await tx.canteenOrder.create({
         data: { schoolId, userId: auth.userId, ordererName: auth.fullName, total, note: body.note },
@@ -93,6 +101,14 @@ export class CanteenController {
       where: { ...own, ...wholeSchool(auth), id: orderId, status: { in: from } }, data: { status: to },
     });
     if (!count) throw new NotFoundException('Pesanan tidak ditemukan atau statusnya sudah berubah.');
+    if (to === 'CANCELLED') {
+      // The portions go back on the menu. Entries without a stock figure, or menus deleted since, are left alone.
+      const lines = await tx.canteenOrderItem.findMany({ where: { schoolId: tenant(auth).schoolId, orderId }, select: { itemId: true, quantity: true } });
+      for (const line of lines) {
+        if (!line.itemId) continue;
+        await tx.canteenItem.updateMany({ where: { schoolId: tenant(auth).schoolId, id: line.itemId, stock: { not: null } }, data: { stock: { increment: line.quantity } } });
+      }
+    }
     await audit(tx, { ...actor(auth), action: `canteen.${to.toLowerCase()}`, targetType: 'canteen_order', targetId: orderId });
     return { updated: true };
   }

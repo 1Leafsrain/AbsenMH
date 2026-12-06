@@ -154,9 +154,13 @@ export const resourcePages: Record<string, ResourceDef> = {
     fields: [
       { name: 'name', label: 'Nama menu', required: true, max: 100 }, { name: 'price', label: 'Harga (rupiah)', type: 'number', parse: 'number', required: true },
       { name: 'available', label: 'Tersedia', type: 'select', parse: 'boolean', required: true, options: [['yes', 'Ya'], ['no', 'Habis']] },
+      { name: 'stock', label: 'Stok porsi (kosongkan jika tanpa batas)', type: 'number', parse: 'number' },
       { ...description, max: 500 },
     ],
-    heading: (row) => row.name, badges: (row) => [row.available ? 'Tersedia' : 'Habis'], meta: (row) => [rupiah(row.price)], body: (row) => row.description,
+    heading: (row) => row.name,
+    badges: (row) => [row.available && row.stock !== 0 ? 'Tersedia' : 'Habis'],
+    meta: (row) => [rupiah(row.price), row.stock !== null && row.stock !== undefined && `Sisa ${row.stock} porsi`],
+    body: (row) => row.description,
   },
   prestasi: {
     title: 'Prestasi', description: 'Prestasi siswa dan sekolah.', endpoint: '/achievements', view: EVERYONE, write: ADMIN, noun: 'prestasi',

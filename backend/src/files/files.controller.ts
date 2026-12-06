@@ -35,7 +35,7 @@ import {
 } from './files.js';
 
 const uploadSchema = z.strictObject({
-  purpose: z.enum(['STUDENT_PHOTO', 'ATTACHMENT', 'SUBMISSION', 'PAYMENT_PROOF']),
+  purpose: z.enum(['STUDENT_PHOTO', 'ATTACHMENT', 'SUBMISSION', 'PAYMENT_PROOF', 'LEAVE_NOTE']),
   // Control characters, quotes and path separators have no place in a download name.
   name: z.string().trim().min(1).max(150).transform((value) => value.replace(/[\u0000-\u001f\u007f"\\/]/g, '_')),
 });
@@ -116,7 +116,7 @@ export class FilesController {
       });
       // The same answer for "missing" and "not yours", so ids cannot be probed.
       if (!found || !(await canRead(tx, auth, found))) throw new NotFoundException('Berkas tidak ditemukan.');
-      if (found.purpose === 'PAYMENT_PROOF' && found.ownerUserId !== auth.userId) {
+      if ((found.purpose === 'PAYMENT_PROOF' || found.purpose === 'LEAVE_NOTE') && found.ownerUserId !== auth.userId) {
         await audit(tx, { ...actor(auth), action: 'file.read', targetType: 'file', targetId: fileId });
       }
       return tx.storedFile.findFirstOrThrow({

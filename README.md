@@ -14,12 +14,12 @@ Platform manajemen sekolah multi-tenant dengan target awal 10.000 siswa. Nama pr
 - Pengumuman dan agenda sekolah (kegiatan, rapat, ujian, hari libur): Admin Sekolah menulis, ubah, dan hapus; guru, siswa, dan orang tua membaca yang ditujukan kepada mereka. Tampil juga di dashboard.
 - Kelas dan siswa: jurusan, ubah dan hapus kelas, foto siswa, impor siswa dari CSV.
 - Pembelajaran: mata pelajaran, jadwal pelajaran dan mengajar, materi dan tugas dengan berkas, pengumpulan dan penilaian tugas, modul guru.
-- Ujian dan nilai: bank soal pilihan ganda dan esai, ujian bertoken dengan simpan otomatis, pantauan pengawas, penilaian esai, bobot nilai, leger, rapor siap cetak, kartu ujian.
-- Absensi: dicentang manual oleh guru (harian dan per mapel), sakit/izin, rekap dengan cetak dan CSV, lembar absen bulanan, kabar ke wali lewat tautan WhatsApp.
+- Ujian dan nilai: bank soal pilihan ganda dan esai, ujian bertoken dengan simpan otomatis, pantauan pengawas, penilaian esai, nilai ujian yang bisa disalin ke buku nilai, bobot nilai, leger, rapor siap cetak dengan kehadiran per semester (setelah admin mengisi awal semester 2), kartu ujian.
+- Absensi: dicentang manual oleh guru (harian dan per mapel), sakit/izin dengan lampiran surat dan pembatalan setelah disetujui, riwayat koreksi absensi untuk staf, rekap dengan cetak dan CSV, lembar absen bulanan, kabar ke wali lewat tautan WhatsApp.
 - Administrasi: data akademik dan non-akademik, kenaikan kelas, WhatsApp wali lewat tautan, PPDB dengan formulir publik, arsip, tagihan dengan unggah bukti bayar dan kuitansi.
-- Layanan: e-perpustakaan dengan peminjaman, pesanan e-kantin, pemilihan digital, konseling, ekstrakurikuler, prestasi, tata tertib, kerja sama, notifikasi dengan tanda sudah dibaca, ganti kata sandi.
+- Layanan: e-perpustakaan dengan peminjaman, pesanan e-kantin dengan stok porsi, pemilihan digital, konseling, ekstrakurikuler, prestasi, tata tertib, kerja sama, notifikasi dengan tanda sudah dibaca, ganti kata sandi.
 - Pengumuman dan agenda mendukung gambar dan lampiran; agenda bisa berulang dan punya pengingat.
-- Batas tiap modul (pembayaran manual, tanpa pengiriman WhatsApp/email/push, berkas disimpan di database): [ADR 0007](docs/architecture/decisions/0007-school-modules-scope.md), [ADR 0008](docs/architecture/decisions/0008-school-modules-development.md), dan [ADR 0009](docs/architecture/decisions/0009-manual-attendance.md).
+- Batas tiap modul (pembayaran manual, tanpa pengiriman WhatsApp/email/push, berkas disimpan di database): [ADR 0007](docs/architecture/decisions/0007-school-modules-scope.md), [ADR 0008](docs/architecture/decisions/0008-school-modules-development.md), [ADR 0009](docs/architecture/decisions/0009-manual-attendance.md), dan [ADR 0010](docs/architecture/decisions/0010-narrow-modules-widened.md).
 - Tampilan mengikuti mockup SMK As-Salafiyah: sidebar, banner, dan dashboard admin, siswa, dan guru ([status fitur](docs/requirements/absensi-mh.md)). Menu "Semua Menu" memuat seluruh halaman per peran.
 - **Data contoh:** di mode development, dashboard sekolah `SKAS` diisi angka, grafik, dan foto contoh dari mockup, berlabel "Data contoh". Itu bukan data database. Pengumuman, agenda, jadwal, prestasi, notifikasi, dan isi modul adalah data database (untuk `SKAS` diisi contoh sintetis oleh `pnpm db:seed`; contoh modul dilewati bila sekolah sudah punya mata pelajaran). Sekolah lain hanya menampilkan data asli. Di build produksi data contoh mati, kecuali `NEXT_PUBLIC_DEMO_DATA=1`.
 
@@ -113,4 +113,4 @@ Jalankan Claude Code dari folder root proyek ini agar skill proyek terbaca. Atur
 
 ## Kolaborasi (dua developer)
 
-Satu branch per perubahan, review oleh developer lain sebelum merge ke `main`. Remote Git belum dikonfigurasi. Lisensi proyek belum ditentukan.
+Satu branch per perubahan, review oleh developer lain sebelum merge ke `main`. Remote Git: `origin` di GitHub (repo privat). Lisensi proyek belum ditentukan.

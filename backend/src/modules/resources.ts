@@ -297,8 +297,15 @@ const canteenItems: Resource = {
   model: 'canteenItem',
   read: EVERYONE,
   write: ADMIN,
-  schema: z.strictObject({ name: text(100), price: rupiah, description: text(500).optional(), available: z.boolean().default(true) }),
-  optional: ['description'],
+  schema: z.strictObject({
+    name: text(100),
+    price: rupiah,
+    description: text(500).optional(),
+    available: z.boolean().default(true),
+    // Portions left; empty means not limited. Orders count it down and cancellations give it back.
+    stock: z.number().int().min(0).max(100_000).nullable().optional(),
+  }),
+  optional: ['description', 'stock'],
   orderBy: [{ name: 'asc' }],
 };
 

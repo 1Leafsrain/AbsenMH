@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useSession } from '@/components/app-shell';
 import { formatDate } from '@/components/bulletin';
+import { FileField, FileLink } from '@/components/files';
 import { ConfirmButton, Field, Form, PageTitle, Panel, Select, Status, TextArea } from '@/components/ui-kit';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { api, useApi } from '@/lib/api';
 import { type LeaveKind, statusText } from '@/lib/attendance';
 
-const reviewText = { PENDING: 'Menunggu', APPROVED: 'Disetujui', REJECTED: 'Ditolak' };
+const reviewText = { PENDING: 'Menunggu', APPROVED: 'Disetujui', REJECTED: 'Ditolak', CANCELLED: 'Dibatalkan' };
 
 interface Notice {
   id: string;
@@ -23,7 +24,9 @@ interface Notice {
   reason: string;
   status: keyof typeof reviewText;
   reviewNote: string | null;
+  file: { id: string; name: string } | null;
   canReview: boolean;
+  canCancel: boolean;
   canWithdraw: boolean;
 }
 
@@ -72,6 +75,7 @@ export default function LeaveRequests() {
             <Field label="Mulai tanggal" type="date" name="startDate" required />
             <Field label="Sampai tanggal (kosong = satu hari)" type="date" name="endDate" />
             <TextArea label="Alasan" name="reason" required maxLength={500} rows={3} />
+            <FileField label="Surat dokter atau surat izin (opsional)" name="fileId" purpose="LEAVE_NOTE" />
           </Form>
         )}
       </Panel>
@@ -98,7 +102,18 @@ export default function LeaveRequests() {
             </p>
             <p className="break-words whitespace-pre-line">{notice.reason}</p>
             {notice.reviewNote && <p className="text-muted-foreground">Catatan sekolah: {notice.reviewNote}</p>}
+            {notice.file && <p><FileLink id={notice.file.id} name={notice.file.name} /></p>}
             {notice.canReview && <Review id={notice.id} onDone={notices.reload} />}
+            {notice.canCancel && (
+              <ConfirmButton
+                label="Batalkan persetujuan"
+                yes="Ya, batalkan"
+                onConfirm={async () => {
+                  await api(`/leave-requests/${notice.id}/cancel`, { method: 'POST', body: {} });
+                  notices.reload();
+                }}
+              />
+            )}
             {notice.canWithdraw && (
               <ConfirmButton
                 label="Tarik pengajuan"

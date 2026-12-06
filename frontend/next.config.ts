@@ -8,6 +8,8 @@ const config: NextConfig = {
   poweredByHeader: false,
   // Keep the development badge away from the sign-out button in the sidebar.
   devIndicators: { position: 'bottom-right' },
+  // Extra hosts allowed to load dev assets, e.g. DEV_ORIGINS=*.trycloudflare.com when sharing through a tunnel.
+  allowedDevOrigins: process.env.DEV_ORIGINS?.split(',').map((origin) => origin.trim()),
   turbopack: { root: join(dirname(fileURLToPath(import.meta.url)), '..') },
   // Same-origin proxy: the browser only talks to the web app, so the session cookie stays first-party.
   async rewrites() {

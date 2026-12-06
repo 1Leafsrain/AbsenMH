@@ -31,6 +31,11 @@ const answers = z.record(id, z.string().max(5000));
 const submitSchema = openSchema.extend({ answers });
 const saveSchema = submitSchema.extend({ leaves: z.number().int().min(0).max(100).default(0) });
 const essayScoreSchema = z.strictObject({ attemptId: id, questionId: id, score: z.number().int().min(0).max(100) });
+const toGradesSchema = z.strictObject({
+  component: z.enum(['ASSIGNMENT', 'MIDTERM', 'FINAL']),
+  semester: z.number().int().min(1).max(2),
+  overwrite: z.boolean().default(false),
+});
 type ExamInput = z.infer<typeof examSchema>;
 
 /** Minutes after the end time in which a submission is still accepted, for slow connections. */
@@ -248,6 +253,48 @@ export class ExamsController {
       });
       await audit(tx, { ...actor(auth), action: 'exam.collect', targetType: 'exam', targetId: examId });
       return { collected: count };
+    });
+  }
+
+  /**
+   * Copies the final scores into the grade book as one component, once the exam is over. Students whose essays are
+   * not marked yet are skipped. Different grades that already exist are only replaced when the caller says so.
+   */
+  @Roles(...STAFF)
+  @Post(':id/to-grades')
+  @HttpCode(200)
+  toGrades(@Auth() auth: AuthContext, @Param('id', { schema: id }) examId: string, @Body({ schema: toGradesSchema }) body: z.infer<typeof toGradesSchema>) {
+    const scope = tenant(auth);
+    const { schoolId } = scope;
+    return this.db.run(scope, async (tx) => {
+      const exam = await tx.exam.findFirst({
+        where: { ...authored(auth), id: examId },
+        select: { schoolId: true, date: true, endTime: true, subjectId: true, classId: true, schoolClass: { select: { academicYearId: true } } },
+      });
+      if (!exam) throw new NotFoundException('Ujian tidak ditemukan.');
+      await assertTeaches(tx, auth, exam.subjectId, exam.classId);
+      if (!(await isOver(tx, exam))) throw new ConflictException('Hasil baru dapat dimasukkan ke nilai setelah ujian berakhir.');
+      const attempts = await tx.examAttempt.findMany({ where: { schoolId, examId }, select: { studentId: true, ...marked } });
+      const ready = attempts.flatMap((attempt) => {
+        const { score } = outcome(attempt);
+        return score === null ? [] : [{ studentId: attempt.studentId, score }];
+      });
+      const key = { schoolId, subjectId: exam.subjectId, academicYearId: exam.schoolClass.academicYearId, semester: body.semester, component: body.component };
+      const existing = await tx.grade.findMany({ where: { ...key, studentId: { in: ready.map((row) => row.studentId) } }, select: { studentId: true, score: true } });
+      const differing = existing.filter((row) => row.score !== ready.find((entry) => entry.studentId === row.studentId)!.score).length;
+      if (differing && !body.overwrite) {
+        throw new ConflictException(`${differing} siswa sudah punya nilai komponen ini yang berbeda. Kirim ulang dengan menimpa bila memang ingin menggantinya.`);
+      }
+      for (const row of ready) {
+        const unique = { ...key, studentId: row.studentId };
+        await tx.grade.upsert({
+          where: { schoolId_studentId_subjectId_academicYearId_semester_component: unique },
+          create: { ...unique, score: row.score },
+          update: { score: row.score },
+        });
+      }
+      await audit(tx, { ...actor(auth), action: 'grade.from_exam', targetType: 'exam', targetId: examId });
+      return { written: ready.length, waiting: attempts.length - ready.length, replaced: differing };
     });
   }
 

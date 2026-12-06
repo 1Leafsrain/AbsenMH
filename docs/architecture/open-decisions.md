@@ -19,3 +19,4 @@ ADR berstatus **Proposed** sudah diterapkan di kode tetapi belum disetujui tim. 
 | 13 | Penyedia penyimpanan berkas, WhatsApp/email/push, dan pembayaran | Terbuka. Butuh akun, biaya, dan persetujuan pengiriman data ke pihak ketiga |
 | 14 | Absensi manual oleh guru, sakit/izin, aturan koreksi dan pesan WhatsApp | Proposed: [ADR 0009](decisions/0009-manual-attendance.md) |
 | 15 | Face ID dan foto kegiatan, retensi data absensi | Terbuka. Data biometrik anak |
+| 16 | Surat dokter di database, pembatalan izin, riwayat koreksi, stok kantin, nilai ujian ke buku nilai, kehadiran di rapor | Proposed: [ADR 0010](decisions/0010-narrow-modules-widened.md). Retensi surat dokter dan format rapor resmi terbuka |

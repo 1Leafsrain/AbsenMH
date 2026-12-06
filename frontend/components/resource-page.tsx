@@ -57,7 +57,8 @@ function toBody(fields: FieldDef[], values: Record<string, string>, fixed: Recor
   const body: Record<string, unknown> = { ...values, ...fixed };
   for (const { name, parse } of fields) {
     if (values[name] === undefined) continue;
-    if (parse === 'number') body[name] = Number(values[name]);
+    // An empty optional number is "not set", not zero.
+    if (parse === 'number') body[name] = values[name].trim() === '' ? null : Number(values[name]);
     if (parse === 'boolean') body[name] = values[name] === 'yes';
   }
   return body;

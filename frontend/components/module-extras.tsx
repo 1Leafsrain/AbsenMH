@@ -206,10 +206,10 @@ function Lend({ bookId, onDone }: { bookId: string; onDone: () => void }) {
 
 export function CanteenOrderForm({ role }: { role: Role }) {
   const allowed = role === 'STUDENT' || role === 'TEACHER';
-  const menu = useApi<{ id: string; name: string; price: number; available: boolean }[]>(allowed ? '/canteen-items' : null);
+  const menu = useApi<{ id: string; name: string; price: number; available: boolean; stock: number | null }[]>(allowed ? '/canteen-items' : null);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [sent, setSent] = useState('');
-  const available = menu.data?.filter((item) => item.available) ?? [];
+  const available = menu.data?.filter((item) => item.available && item.stock !== 0) ?? [];
   const chosen = available.filter((item) => quantities[item.id] > 0);
   const total = chosen.reduce((sum, item) => sum + item.price * quantities[item.id], 0);
 
@@ -239,10 +239,10 @@ export function CanteenOrderForm({ role }: { role: Role }) {
               {available.map((item) => (
                 <Field
                   key={item.id}
-                  label={`${item.name} – ${rupiah(item.price)}`}
+                  label={`${item.name} – ${rupiah(item.price)}${item.stock === null ? '' : ` (sisa ${item.stock})`}`}
                   type="number"
                   min={0}
-                  max={20}
+                  max={Math.min(20, item.stock ?? 20)}
                   placeholder="0"
                   value={quantities[item.id] || ''}
                   onChange={(event) => {

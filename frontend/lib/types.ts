@@ -63,6 +63,8 @@ export interface AcademicYear {
   name: string;
   startDate: string;
   endDate: string;
+  /** First day of semester 2; empty until the school sets it. */
+  secondSemesterStart: string | null;
   isActive: boolean;
 }
 export interface School {

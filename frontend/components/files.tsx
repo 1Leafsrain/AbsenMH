@@ -12,6 +12,7 @@ const accepts: Record<FilePurpose, string> = {
   ATTACHMENT: '.pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv',
   SUBMISSION: '.pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv',
   PAYMENT_PROOF: '.pdf,.png,.jpg,.jpeg,.webp',
+  LEAVE_NOTE: '.pdf,.png,.jpg,.jpeg,.webp',
 };
 const images = '.png,.jpg,.jpeg,.webp';
 

@@ -40,7 +40,7 @@ export interface FileInfo {
   mime: string;
   size: number;
 }
-export type FilePurpose = 'STUDENT_PHOTO' | 'ATTACHMENT' | 'SUBMISSION' | 'PAYMENT_PROOF';
+export type FilePurpose = 'STUDENT_PHOTO' | 'ATTACHMENT' | 'SUBMISSION' | 'PAYMENT_PROOF' | 'LEAVE_NOTE';
 
 export const MAX_UPLOAD = 5 * 1024 * 1024;
 export const fileUrl = (id: string) => `/api/v1/files/${id}`;

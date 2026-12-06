@@ -86,6 +86,24 @@ export default function Classes() {
               </Select>
               <Field label="Mulai" name="startDate" type="date" required />
               <Field label="Selesai" name="endDate" type="date" required />
+              <Field label="Awal semester 2 (opsional)" name="secondSemesterStart" type="date" />
+            </Form>
+          </Panel>
+          <Panel title="Awal semester 2">
+            <p className="mb-3 text-sm text-muted-foreground">Dipakai untuk membagi kehadiran per semester di rapor. Kosongkan untuk menghapus.</p>
+            <Form
+              submit="Simpan tanggal"
+              onSubmit={async ({ academicYearId, secondSemesterStart }) => {
+                await api(`/academic-years/${academicYearId}/semester`, { method: 'PUT', body: { secondSemesterStart: secondSemesterStart || null } });
+                years.reload();
+              }}
+            >
+              <Select label="Tahun ajaran" name="academicYearId" required>
+                {years.data?.map((year) => (
+                  <option key={year.id} value={year.id}>{year.name}{year.secondSemesterStart ? ` (semester 2 mulai ${year.secondSemesterStart})` : ''}</option>
+                ))}
+              </Select>
+              <Field label="Awal semester 2" name="secondSemesterStart" type="date" />
             </Form>
           </Panel>
         </>

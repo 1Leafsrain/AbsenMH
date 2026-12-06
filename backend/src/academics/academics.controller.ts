@@ -9,8 +9,12 @@ import { Db } from '../database/db.js';
 import { Prisma } from '../generated/prisma/client.js';
 
 const yearSchema = z
-  .strictObject({ name: text(40), startDate: date, endDate: date, isActive: z.boolean().default(false) })
-  .refine((year) => year.endDate > year.startDate, { message: 'Tanggal selesai harus setelah tanggal mulai.' });
+  .strictObject({ name: text(40), startDate: date, endDate: date, secondSemesterStart: date.optional(), isActive: z.boolean().default(false) })
+  .refine((year) => year.endDate > year.startDate, { message: 'Tanggal selesai harus setelah tanggal mulai.' })
+  .refine((year) => !year.secondSemesterStart || (year.secondSemesterStart > year.startDate && year.secondSemesterStart <= year.endDate), {
+    message: 'Awal semester 2 harus di dalam tahun ajaran.',
+  });
+const semesterSchema = z.strictObject({ secondSemesterStart: date.nullable() });
 const classSchema = z.strictObject({
   academicYearId: id,
   name: text(40),
@@ -53,8 +57,8 @@ export class AcademicsController {
     const scope = tenant(auth);
     return this.db.run(scope, async (tx) => {
       const rows = await tx.academicYear.findMany({ where: { schoolId: scope.schoolId }, orderBy: { startDate: 'desc' } });
-      return rows.map(({ id, name, startDate, endDate, isActive }) => ({
-        id, name, startDate: day(startDate), endDate: day(endDate), isActive,
+      return rows.map(({ id, name, startDate, endDate, secondSemesterStart, isActive }) => ({
+        id, name, startDate: day(startDate), endDate: day(endDate), secondSemesterStart: secondSemesterStart ? day(secondSemesterStart) : null, isActive,
       }));
     });
   }
@@ -68,10 +72,29 @@ export class AcademicsController {
         await tx.academicYear.updateMany({ where: { schoolId: scope.schoolId, isActive: true }, data: { isActive: false } });
       }
       const year = await tx.academicYear.create({
-        data: { ...body, schoolId: scope.schoolId, startDate: new Date(body.startDate), endDate: new Date(body.endDate) },
+        data: {
+          ...body, schoolId: scope.schoolId, startDate: new Date(body.startDate), endDate: new Date(body.endDate),
+          secondSemesterStart: body.secondSemesterStart ? new Date(body.secondSemesterStart) : null,
+        },
       });
       await audit(tx, { ...actor(auth), action: 'academic_year.create', targetType: 'academic_year', targetId: year.id });
       return { id: year.id };
+    });
+  }
+
+  /** The day semester 2 begins; attendance on the report card is counted per semester from it. */
+  @Roles('SCHOOL_ADMIN')
+  @Put('academic-years/:id/semester')
+  setSemester(@Auth() auth: AuthContext, @Param('id', { schema: id }) yearId: string, @Body({ schema: semesterSchema }) body: z.infer<typeof semesterSchema>) {
+    const scope = tenant(auth);
+    return this.db.run(scope, async (tx) => {
+      const year = await tx.academicYear.findFirst({ where: { schoolId: scope.schoolId, id: yearId }, select: { startDate: true, endDate: true } });
+      if (!year) throw new NotFoundException('Tahun ajaran tidak ditemukan.');
+      const start = body.secondSemesterStart ? new Date(body.secondSemesterStart) : null;
+      if (start && (start <= year.startDate || start > year.endDate)) throw new BadRequestException('Awal semester 2 harus di dalam tahun ajaran.');
+      await tx.academicYear.updateMany({ where: { schoolId: scope.schoolId, id: yearId }, data: { secondSemesterStart: start } });
+      await audit(tx, { ...actor(auth), action: 'academic_year.semester', targetType: 'academic_year', targetId: yearId });
+      return { saved: true };
     });
   }
 

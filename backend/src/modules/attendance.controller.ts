@@ -160,7 +160,14 @@ export class AttendanceController {
         if (!mark || (mark.status === entry.status && mark.note === (entry.note ?? null))) continue;
         await tx.attendanceMark.updateMany({
           where: { schoolId, id: mark.id },
-          data: { classId: body.classId, status: entry.status, note: entry.note ?? null, recordedByUserId: auth.userId },
+          // A hand correction replaces whatever a notice had explained, so the notice no longer owns the mark.
+          data: { classId: body.classId, status: entry.status, note: entry.note ?? null, recordedByUserId: auth.userId, leaveRequestId: null },
+        });
+        await tx.attendanceRevision.create({
+          data: {
+            schoolId, markId: mark.id, previousStatus: mark.status, previousNote: mark.note,
+            newStatus: entry.status, newNote: entry.note ?? null, changedByUserId: auth.userId,
+          },
         });
         await audit(tx, { ...actor(auth), action: 'attendance.change', targetType: 'student', targetId: entry.studentId });
         changed += 1;
@@ -292,11 +299,31 @@ export class AttendanceController {
         orderBy: [{ date: 'desc' }, { createdAt: 'asc' }],
         take: 2000,
       });
-      if (STAFF.includes(roleOf(auth))) await audit(tx, { ...actor(auth), action: 'attendance.student.read', targetType: 'student', targetId: studentId });
+      const staff = STAFF.includes(roleOf(auth));
+      if (staff) await audit(tx, { ...actor(auth), action: 'attendance.student.read', targetType: 'student', targetId: studentId });
+      // Corrections are shown to staff only: what a mark said before is not the family's business.
+      const revisions = staff && marks.length
+        ? await tx.attendanceRevision.findMany({
+            where: { schoolId, markId: { in: marks.map((mark) => mark.id) } },
+            orderBy: { changedAt: 'desc' },
+            take: 500,
+          })
+        : [];
+      const people = revisions.length
+        ? await tx.user.findMany({ where: { id: { in: [...new Set(revisions.map((row) => row.changedByUserId))] } }, select: { id: true, fullName: true } })
+        : [];
       return {
         student,
         daily: count(marks.filter((mark) => !mark.subject)),
         marks: marks.map((mark) => ({ id: mark.id, date: day(mark.date), status: mark.status, note: mark.note, subject: mark.subject?.name ?? null })),
+        ...(staff
+          ? {
+              revisions: revisions.map((row) => ({
+                markId: row.markId, previousStatus: row.previousStatus, newStatus: row.newStatus, changedAt: row.changedAt,
+                changedBy: people.find((person) => person.id === row.changedByUserId)?.fullName ?? null,
+              })),
+            }
+          : {}),
       };
     });
   }

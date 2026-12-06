@@ -108,10 +108,13 @@ async function collect(tx: Tx, auth: AuthContext): Promise<Item[]> {
       where: { ...school, reviewedAt: { gte: inDays(-7) }, requestedByUserId: auth.userId, student: studentsVisibleTo(auth) },
       orderBy: { reviewedAt: 'desc' }, take: 3,
     });
-    items.push(...decided.map((row) => ({
-      id: `leave:${row.id}:${row.status}`, title: `Pengajuan ${row.kind === 'SICK' ? 'sakit' : 'izin'} ${row.status === 'APPROVED' ? 'disetujui' : 'ditolak'}`,
-      detail: 'Sakit & Izin', date: on(row.reviewedAt!), href: '/m/izin',
-    })));
+    items.push(...decided.map((row) => {
+      const outcome = row.cancelledAt ? 'dibatalkan' : row.status === 'APPROVED' ? 'disetujui' : 'ditolak';
+      return {
+        id: `leave:${row.id}:${outcome}`, title: `Pengajuan ${row.kind === 'SICK' ? 'sakit' : 'izin'} ${outcome}`,
+        detail: 'Sakit & Izin', date: on((row.cancelledAt ?? row.reviewedAt)!), href: '/m/izin',
+      };
+    }));
   }
   const announcements = await tx.announcement.findMany({
     where: { ...school, ...audienceOf(auth), createdAt: { gte: inDays(-14) } }, orderBy: { createdAt: 'desc' }, take: 5,
