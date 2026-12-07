@@ -5,6 +5,7 @@ node_modules/
 # Build output
 dist/
 dist-seed/
+dist-load/
 build/
 .next/
 out/
