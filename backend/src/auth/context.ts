@@ -16,6 +16,8 @@ export interface AuthContext {
   fullName: string;
   isPlatformAdmin: boolean;
   membership: ActiveMembership | null;
+  /** An administrator who has not enrolled a second step yet may only reach the routes marked `MfaExempt`. */
+  mfaSetupRequired?: boolean;
   requestId?: string;
   ip?: string;
 }
@@ -29,6 +31,10 @@ export const Public = () => SetMetadata(ACCESS, 'public' satisfies AccessRule);
 export const Authenticated = () => SetMetadata(ACCESS, 'authenticated' satisfies AccessRule);
 export const PlatformAdmin = () => SetMetadata(ACCESS, 'platform' satisfies AccessRule);
 export const Roles = (...roles: Role[]) => SetMetadata(ACCESS, roles satisfies AccessRule);
+
+/** Routes an administrator may still call before the second step is set up: sign out, set it up, pick a school. */
+export const MFA_EXEMPT = 'mfa-exempt';
+export const MfaExempt = () => SetMetadata(MFA_EXEMPT, true);
 
 export const Auth = createParamDecorator(
   (_data: unknown, context: ExecutionContext) => context.switchToHttp().getRequest<AuthRequest>().auth,

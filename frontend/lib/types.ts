@@ -29,6 +29,8 @@ export interface Me {
   fullName: string;
   isPlatformAdmin: boolean;
   membership: Membership | null;
+  /** An administrator who has not set up the second step may only reach Pengaturan Akun. */
+  mfaSetupRequired: boolean;
 }
 export interface Student {
   id: string;

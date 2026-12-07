@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { audit } from '../audit/audit.js';
 import { createAccount } from '../auth/accounts.js';
 import { actor, Auth, type AuthContext, PlatformAdmin } from '../auth/context.js';
 import { account, id, text } from '../common/schemas.js';
+import { ISSUED_MINUTES, RecoveryService } from '../auth/recovery.service.js';
 import { Db, setScope } from '../database/db.js';
 
 const createSchema = z.strictObject({
@@ -22,7 +23,10 @@ const updateSchema = z.strictObject({
 @PlatformAdmin()
 @Controller('platform/schools')
 export class PlatformController {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly recovery: RecoveryService,
+  ) {}
 
   @Get()
   list() {
@@ -51,6 +55,22 @@ export class PlatformController {
       const school = await tx.school.update({ where: { id: schoolId }, data: body });
       await audit(tx, { ...actor(auth), schoolId, action: 'school.update', targetType: 'school', targetId: schoolId });
       return school;
+    });
+  }
+
+  /** For a school whose only administrator is locked out. Only administrators of that school, and the link is shown once. */
+  @Post(':id/admins/:userId/reset-password-link')
+  issueAdminLink(
+    @Auth() auth: AuthContext,
+    @Param('id', { schema: id }) schoolId: string,
+    @Param('userId', { schema: id }) userId: string,
+  ) {
+    return this.db.run({ schoolId, userId: auth.userId }, async (tx) => {
+      const admin = await tx.membership.findFirst({ where: { schoolId, userId, role: 'SCHOOL_ADMIN' }, select: { id: true } });
+      if (!admin) throw new NotFoundException('Administrator sekolah tidak ditemukan.');
+      const link = await this.recovery.issue(tx, userId, ISSUED_MINUTES, auth.userId);
+      await audit(tx, { ...actor(auth), schoolId, action: 'account.reset_link_issued', targetType: 'user', targetId: userId });
+      return link;
     });
   }
 }

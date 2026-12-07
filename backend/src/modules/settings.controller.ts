@@ -26,6 +26,8 @@ const gradingSchema = z
     },
     { message: 'Isi ketiga bobot dengan jumlah 100, atau kosongkan semuanya.' },
   );
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Jam harus berformat JJ:MM.');
+const attendanceSchema = z.strictObject({ attendanceStart: clock.optional(), lateAfterMinutes: z.number().int().min(0).max(240) });
 const admissionSchema = z.strictObject({ ppdbOpen: z.boolean(), ppdbNote: text(1000).optional() });
 const paymentSchema = z.strictObject({ paymentInfo: text(1000).optional() });
 
@@ -59,6 +61,23 @@ export class SettingsController {
       passingScore: body.passingScore ?? null,
       reportSigner: body.reportSigner ?? null,
     });
+  }
+
+  /** When the school day starts, for marking a card or face tap as late. Empty: taps are never late. */
+  @Roles(...ADMIN)
+  @Get('attendance')
+  attendance(@Auth() auth: AuthContext) {
+    const { schoolId } = tenant(auth);
+    return this.db.run(tenant(auth), async (tx) => {
+      const settings = await tx.schoolSetting.findUnique({ where: { schoolId }, select: { attendanceStart: true, lateAfterMinutes: true } });
+      return { attendanceStart: settings?.attendanceStart ?? null, lateAfterMinutes: settings?.lateAfterMinutes ?? 15 };
+    });
+  }
+
+  @Roles(...ADMIN)
+  @Put('attendance')
+  saveAttendance(@Auth() auth: AuthContext, @Body({ schema: attendanceSchema }) body: z.infer<typeof attendanceSchema>) {
+    return this.save(auth, 'settings.attendance', { attendanceStart: body.attendanceStart ?? null, lateAfterMinutes: body.lateAfterMinutes });
   }
 
   @Roles(...ADMIN)

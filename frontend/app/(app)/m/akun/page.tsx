@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useSession } from '@/components/app-shell';
+import { MfaPanel } from '@/components/mfa-panel';
 import { Field, Form, PageTitle, Panel } from '@/components/ui-kit';
 import { api } from '@/lib/api';
 
@@ -11,6 +12,7 @@ export default function Account() {
   return (
     <>
       <PageTitle title="Pengaturan Akun" description={`${me.fullName} | ${me.email}`} />
+      <MfaPanel />
       <Panel title="Ganti kata sandi">
         <Form
           submit="Ganti kata sandi"

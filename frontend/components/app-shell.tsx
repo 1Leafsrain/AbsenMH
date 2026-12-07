@@ -44,6 +44,8 @@ async function logout() {
 async function loadSession(): Promise<Session> {
   const [me, memberships] = await Promise.all([api<Me>('/auth/me'), api<Membership[]>('/auth/memberships')]);
   const role = me.data.membership?.role;
+  // Until the second step is set up the API answers nothing else, so only the account page can be shown.
+  if (me.data.mfaSetupRequired) return { me: me.data, memberships: memberships.data, school: null, student: null };
   const school = role ? (await api<School>('/school/profile')).data : null;
   const student = role === 'STUDENT' ? (await api<Student>('/me/student')).data : null;
   // There is no sample content for parents, so their screens never claim to show any.
@@ -84,6 +86,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       else setError(failure.message);
     });
   }, [router]);
+
+  // An administrator without a second step can only set it up; every other call would be refused anyway.
+  const mustSetUpMfa = session?.me.mfaSetupRequired;
+  useEffect(() => {
+    if (mustSetUpMfa && pathname !== '/m/akun') router.replace('/m/akun');
+  }, [mustSetUpMfa, pathname, router]);
 
   if (!session) {
     return (

@@ -104,6 +104,12 @@ async function collect(tx: Tx, auth: AuthContext): Promise<Item[]> {
       id: `absent:${row.id}`, title: `Tercatat alpa: ${row.student.fullName}`,
       detail: row.subject ? `Pelajaran ${row.subject.name}` : 'Absensi harian', date: day(row.date), href: '/m/absensi',
     })));
+    const conduct = await tx.violation.findMany({
+      where: { ...school, status: { not: 'DISMISSED' }, createdAt: { gte: inDays(-7) }, student: studentsVisibleTo(auth) },
+      include: { student: { select: { fullName: true } } },
+      orderBy: { createdAt: 'desc' }, take: 3,
+    });
+    items.push(...conduct.map((row) => ({ id: `violation:${row.id}`, title: `Catatan pelanggaran: ${row.student.fullName}`, detail: row.title, date: on(row.createdAt), href: '/m/pelanggaran' })));
     const decided = await tx.leaveRequest.findMany({
       where: { ...school, reviewedAt: { gte: inDays(-7) }, requestedByUserId: auth.userId, student: studentsVisibleTo(auth) },
       orderBy: { reviewedAt: 'desc' }, take: 3,

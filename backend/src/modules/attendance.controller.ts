@@ -91,7 +91,7 @@ export class AttendanceController {
       const studentId = { in: students.map((student) => student.id) };
       const marks = await tx.attendanceMark.findMany({
         where: { schoolId, studentId, date: on, subjectId: query.subjectId ?? null },
-        select: { studentId: true, status: true, note: true },
+        select: { studentId: true, status: true, note: true, source: true },
       });
       // The kind of notice is enough to tick the roll; the reason stays with the homeroom teacher.
       const notices = await tx.leaveRequest.findMany({
@@ -118,6 +118,7 @@ export class AttendanceController {
             studentNumber: student.studentNumber,
             status: marked.get(student.id)?.status ?? null,
             note: marked.get(student.id)?.note ?? null,
+            source: marked.get(student.id)?.source ?? null,
             leave: notice ? { kind: notice.kind, status: notice.status } : null,
           };
         }),
@@ -161,7 +162,11 @@ export class AttendanceController {
         await tx.attendanceMark.updateMany({
           where: { schoolId, id: mark.id },
           // A hand correction replaces whatever a notice had explained, so the notice no longer owns the mark.
-          data: { classId: body.classId, status: entry.status, note: entry.note ?? null, recordedByUserId: auth.userId, leaveRequestId: null },
+          data: {
+            classId: body.classId, status: entry.status, note: entry.note ?? null, recordedByUserId: auth.userId, leaveRequestId: null,
+            // A teacher's correction takes over a mark that a card or face tap had made.
+            source: 'MANUAL', deviceId: null, arrivedAt: null,
+          },
         });
         await tx.attendanceRevision.create({
           data: {

@@ -2,15 +2,19 @@ import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AcademicsController } from './academics/academics.controller.js';
+import { AccountsController } from './auth/accounts.controller.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { AuthService } from './auth/auth.service.js';
+import { MfaService } from './auth/mfa.service.js';
+import { RecoveryService } from './auth/recovery.service.js';
 import { BulletinController } from './bulletin/bulletin.controller.js';
 import { BulletinService } from './bulletin/bulletin.service.js';
 import { EnvelopeInterceptor, ErrorFilter } from './common/http.js';
 import { DatabaseModule } from './database/db.js';
 import { FilesController } from './files/files.controller.js';
 import { HealthController } from './health.controller.js';
+import { CredentialsController, DevicesController } from './modules/access.controller.js';
 import { AttendanceController } from './modules/attendance.controller.js';
 import { AdmissionController } from './modules/admission.controller.js';
 import { CanteenController } from './modules/canteen.controller.js';
@@ -26,6 +30,8 @@ import { resources } from './modules/resources.js';
 import { SchoolLifeController } from './modules/school-life.controller.js';
 import { SettingsController } from './modules/settings.controller.js';
 import { SubmissionsController } from './modules/submissions.controller.js';
+import { TeacherAttendanceController } from './modules/teacher-attendance.controller.js';
+import { ViolationsController } from './modules/violations.controller.js';
 import { PlatformController } from './platform/platform.controller.js';
 import { SchoolController } from './school/school.controller.js';
 import { FamilyController, StudentsController } from './students/students.controller.js';
@@ -36,6 +42,7 @@ import { StudentsService } from './students/students.service.js';
   controllers: [
     HealthController,
     AuthController,
+    AccountsController,
     PlatformController,
     SchoolController,
     StudentsController,
@@ -56,10 +63,16 @@ import { StudentsService } from './students/students.service.js';
     NotificationsController,
     AttendanceController,
     LeaveRequestsController,
+    DevicesController,
+    CredentialsController,
+    TeacherAttendanceController,
+    ViolationsController,
     ...resources.map(resourceController),
   ],
   providers: [
     AuthService,
+    MfaService,
+    RecoveryService,
     StudentsService,
     BulletinService,
     // Order matters: rate limit first, then authentication and authorization.

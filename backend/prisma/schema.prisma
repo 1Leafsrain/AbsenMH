@@ -110,6 +110,12 @@ model School {
   canteenOrderItems    CanteenOrderItem[]
   notificationReads    NotificationRead[]
 
+  attendanceDevices AttendanceDevice[]
+  accessCredentials AccessCredential[]
+  accessEvents      AccessEvent[]
+  teacherAttendance TeacherAttendance[]
+  violations        Violation[]
+
   @@map("schools")
 }
 
@@ -127,6 +133,11 @@ model User {
   students    Student[]
   guardians   Guardian[]
   teachers    Teacher[]
+
+  mfa            MfaCredential?
+  recoveryCodes  MfaRecoveryCode[]
+  challenges     LoginChallenge[]
+  passwordResets PasswordReset[]
 
   @@map("users")
 }
@@ -185,6 +196,9 @@ model Student {
 
   attendance    AttendanceMark[]
   leaveRequests LeaveRequest[]
+  credentials   AccessCredential[]
+  accessEvents  AccessEvent[]
+  violations    Violation[]
 
   attempts          ExamAttempt[]
   grades            Grade[]
@@ -247,6 +261,10 @@ model Teacher {
   classes SchoolClass[]
   lessons Lesson[]
 
+  credentials  AccessCredential[]
+  accessEvents AccessEvent[]
+  attendance   TeacherAttendance[]
+
   @@unique([schoolId, id])
   @@unique([schoolId, employeeNumber])
   @@unique([schoolId, userId])
@@ -254,12 +272,12 @@ model Teacher {
 }
 
 model AcademicYear {
-  id        String   @id @default(uuid()) @db.Uuid
-  schoolId  String   @map("school_id") @db.Uuid
-  name      String
-  startDate DateTime @map("start_date") @db.Date
-  endDate   DateTime @map("end_date") @db.Date
-  isActive  Boolean  @default(false) @map("is_active")
+  id                  String    @id @default(uuid()) @db.Uuid
+  schoolId            String    @map("school_id") @db.Uuid
+  name                String
+  startDate           DateTime  @map("start_date") @db.Date
+  endDate             DateTime  @map("end_date") @db.Date
+  isActive            Boolean   @default(false) @map("is_active")
   /// First day of semester 2. Without it attendance cannot be split per semester on the report card.
   secondSemesterStart DateTime? @map("second_semester_start") @db.Date
 
@@ -282,9 +300,9 @@ model SchoolClass {
   homeroomTeacherId String? @map("homeroom_teacher_id") @db.Uuid
   majorId           String? @map("major_id") @db.Uuid
 
-  major           Major?         @relation(fields: [schoolId, majorId], references: [schoolId, id], onDelete: NoAction)
-  academicYear    AcademicYear   @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
-  homeroomTeacher Teacher?       @relation(fields: [schoolId, homeroomTeacherId], references: [schoolId, id], onDelete: NoAction)
+  major           Major?           @relation(fields: [schoolId, majorId], references: [schoolId, id], onDelete: NoAction)
+  academicYear    AcademicYear     @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  homeroomTeacher Teacher?         @relation(fields: [schoolId, homeroomTeacherId], references: [schoolId, id], onDelete: NoAction)
   students        ClassStudent[]
   lessons         Lesson[]
   materials       Material[]
@@ -604,6 +622,10 @@ model SchoolSetting {
   ppdbOpen    Boolean @default(false) @map("ppdb_open")
   ppdbNote    String? @map("ppdb_note")
   paymentInfo String? @map("payment_info")
+
+  /// School-local time as HH:MM when the day starts. Empty: a tap never makes anyone late.
+  attendanceStart  String? @map("attendance_start")
+  lateAfterMinutes Int     @default(15) @map("late_after_minutes")
 
   school School @relation(fields: [schoolId], references: [id])
 
@@ -1109,10 +1131,16 @@ model AttendanceMark {
   recordedByUserId String           @map("recorded_by_user_id") @db.Uuid
   /// Set while the mark is an absence that an approved notice turned into sick or permission, so it can be undone.
   leaveRequestId   String?          @map("leave_request_id") @db.Uuid
+  /// How the mark came about. A teacher's tick always wins over a card or face tap.
+  source           AttendanceSource @default(MANUAL)
+  deviceId         String?          @map("device_id") @db.Uuid
+  /// When the student tapped in, for marks made by a device.
+  arrivedAt        DateTime?        @map("arrived_at")
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 
   school       School               @relation(fields: [schoolId], references: [id])
+  device       AttendanceDevice?    @relation(fields: [schoolId, deviceId], references: [schoolId, id], onDelete: NoAction)
   schoolClass  SchoolClass          @relation(fields: [schoolId, classId], references: [schoolId, id])
   student      Student              @relation(fields: [schoolId, studentId], references: [schoolId, id])
   subject      Subject?             @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: NoAction)
@@ -1130,15 +1158,15 @@ model AttendanceMark {
 
 /// What a mark said before a teacher or administrator changed it. Rows are only ever added.
 model AttendanceRevision {
-  id               String           @id @default(uuid()) @db.Uuid
-  schoolId         String           @map("school_id") @db.Uuid
-  markId           String           @map("mark_id") @db.Uuid
-  previousStatus   AttendanceStatus @map("previous_status")
-  previousNote     String?          @map("previous_note")
-  newStatus        AttendanceStatus @map("new_status")
-  newNote          String?          @map("new_note")
-  changedByUserId  String           @map("changed_by_user_id") @db.Uuid
-  changedAt        DateTime         @default(now()) @map("changed_at")
+  id              String           @id @default(uuid()) @db.Uuid
+  schoolId        String           @map("school_id") @db.Uuid
+  markId          String           @map("mark_id") @db.Uuid
+  previousStatus  AttendanceStatus @map("previous_status")
+  previousNote    String?          @map("previous_note")
+  newStatus       AttendanceStatus @map("new_status")
+  newNote         String?          @map("new_note")
+  changedByUserId String           @map("changed_by_user_id") @db.Uuid
+  changedAt       DateTime         @default(now()) @map("changed_at")
 
   school School         @relation(fields: [schoolId], references: [id])
   mark   AttendanceMark @relation(fields: [schoolId, markId], references: [schoolId, id])
@@ -1168,9 +1196,9 @@ model LeaveRequest {
   cancelledByUserId String?      @map("cancelled_by_user_id") @db.Uuid
   createdAt         DateTime     @default(now()) @map("created_at")
 
-  school  School          @relation(fields: [schoolId], references: [id])
-  student Student         @relation(fields: [schoolId, studentId], references: [schoolId, id])
-  file    StoredFile?     @relation("leaveFile", fields: [schoolId, fileId], references: [schoolId, id], onDelete: NoAction)
+  school  School           @relation(fields: [schoolId], references: [id])
+  student Student          @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  file    StoredFile?      @relation("leaveFile", fields: [schoolId, fileId], references: [schoolId, id], onDelete: NoAction)
   marks   AttendanceMark[]
 
   @@unique([schoolId, id])
@@ -1229,6 +1257,252 @@ model NotificationRead {
 
   @@id([schoolId, userId, key])
   @@map("notification_reads")
+}
+
+// ---- Account security (global tables, like users and sessions) ----------------------------------------
+
+/// Authenticator-app (TOTP) enrolment. The secret is encrypted; it is only used once `confirmedAt` is set.
+model MfaCredential {
+  userId       String    @id @map("user_id") @db.Uuid
+  secretCipher String    @map("secret_cipher")
+  confirmedAt  DateTime? @map("confirmed_at")
+  /// Last accepted 30 second step, so a code cannot be used twice.
+  lastUsedStep Int?      @map("last_used_step")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mfa_credentials")
+}
+
+/// One-time codes for a lost phone. Only a hash is stored.
+model MfaRecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @unique @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("mfa_recovery_codes")
+}
+
+/// Between a correct password and the second step. It carries no access by itself.
+model LoginChallenge {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("login_challenges")
+}
+
+/// A single-use link to choose a new password, asked for by the account owner or issued by an administrator.
+model PasswordReset {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  tokenHash       String    @unique @map("token_hash")
+  expiresAt       DateTime  @map("expires_at")
+  usedAt          DateTime? @map("used_at")
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_resets")
+}
+
+// ---- Cards, face terminals, staff attendance and conduct (tenant tables) ---------------------------------
+
+enum DeviceKind {
+  RFID_READER
+  FACE_TERMINAL
+}
+
+enum CredentialKind {
+  RFID_CARD
+  /// An opaque reference issued by a future face terminal. Never an image or a template.
+  FACE_REF
+}
+
+enum CredentialStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum AttendanceSource {
+  MANUAL
+  RFID
+  FACE
+}
+
+enum TapResult {
+  ACCEPTED
+  DUPLICATE
+  UNKNOWN_CREDENTIAL
+  BLOCKED_CREDENTIAL
+  NO_CONSENT
+}
+
+enum TapDirection {
+  IN
+  OUT
+}
+
+enum ViolationSeverity {
+  LIGHT
+  MEDIUM
+  HEAVY
+}
+
+enum ViolationStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+/// A reader or terminal that sends taps with its own token. `simulated` devices only receive taps typed in by an administrator.
+model AttendanceDevice {
+  id              String     @id @default(uuid()) @db.Uuid
+  schoolId        String     @map("school_id") @db.Uuid
+  name            String
+  kind            DeviceKind
+  location        String?
+  simulated       Boolean    @default(true)
+  tokenHash       String     @unique @map("token_hash")
+  lastSeenAt      DateTime?  @map("last_seen_at")
+  revokedAt       DateTime?  @map("revoked_at")
+  createdByUserId String     @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime   @default(now()) @map("created_at")
+
+  school School              @relation(fields: [schoolId], references: [id])
+  events AccessEvent[]
+  marks  AttendanceMark[]
+  staff  TeacherAttendance[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, createdAt])
+  @@map("attendance_devices")
+}
+
+/// A card (or face reference) that belongs to exactly one student or teacher.
+model AccessCredential {
+  id                String           @id @default(uuid()) @db.Uuid
+  schoolId          String           @map("school_id") @db.Uuid
+  kind              CredentialKind
+  identifier        String
+  studentId         String?          @map("student_id") @db.Uuid
+  teacherId         String?          @map("teacher_id") @db.Uuid
+  status            CredentialStatus @default(ACTIVE)
+  /// Face references work only after the guardian's (or the teacher's own) consent has been recorded.
+  consentRecordedAt DateTime?        @map("consent_recorded_at")
+  consentNote       String?          @map("consent_note")
+  createdByUserId   String           @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at")
+
+  school  School        @relation(fields: [schoolId], references: [id])
+  student Student?      @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  teacher Teacher?      @relation(fields: [schoolId, teacherId], references: [schoolId, id])
+  events  AccessEvent[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, kind, identifier])
+  @@index([schoolId, studentId])
+  @@index([schoolId, teacherId])
+  @@map("access_credentials")
+}
+
+/// Every tap a device reported, including the ones that did nothing. Rows are only ever added.
+model AccessEvent {
+  id           String       @id @default(uuid()) @db.Uuid
+  schoolId     String       @map("school_id") @db.Uuid
+  deviceId     String       @map("device_id") @db.Uuid
+  /// Chosen by the device, so a resent (offline buffered) tap is recognised and not counted twice.
+  eventKey     String       @map("event_key")
+  identifier   String
+  credentialId String?      @map("credential_id") @db.Uuid
+  studentId    String?      @map("student_id") @db.Uuid
+  teacherId    String?      @map("teacher_id") @db.Uuid
+  direction    TapDirection
+  occurredAt   DateTime     @map("occurred_at")
+  receivedAt   DateTime     @default(now()) @map("received_at")
+  result       TapResult
+  /// What the tap changed, e.g. PRESENT, LATE, KEPT_MANUAL, STAFF_CHECK_IN.
+  effect       String?
+  simulated    Boolean      @default(true)
+
+  school     School            @relation(fields: [schoolId], references: [id])
+  device     AttendanceDevice  @relation(fields: [schoolId, deviceId], references: [schoolId, id])
+  credential AccessCredential? @relation(fields: [schoolId, credentialId], references: [schoolId, id], onDelete: NoAction)
+  student    Student?          @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: NoAction)
+  teacher    Teacher?          @relation(fields: [schoolId, teacherId], references: [schoolId, id], onDelete: NoAction)
+
+  @@unique([schoolId, deviceId, eventKey])
+  @@index([schoolId, occurredAt])
+  @@index([schoolId, identifier, occurredAt])
+  @@map("access_events")
+}
+
+/// One teacher on one day. Made by an administrator or by the teacher's own card tap.
+model TeacherAttendance {
+  id               String           @id @default(uuid()) @db.Uuid
+  schoolId         String           @map("school_id") @db.Uuid
+  teacherId        String           @map("teacher_id") @db.Uuid
+  date             DateTime         @db.Date
+  status           AttendanceStatus
+  checkInAt        DateTime?        @map("check_in_at")
+  checkOutAt       DateTime?        @map("check_out_at")
+  note             String?
+  source           AttendanceSource @default(MANUAL)
+  deviceId         String?          @map("device_id") @db.Uuid
+  recordedByUserId String           @map("recorded_by_user_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  school  School            @relation(fields: [schoolId], references: [id])
+  teacher Teacher           @relation(fields: [schoolId, teacherId], references: [schoolId, id])
+  device  AttendanceDevice? @relation(fields: [schoolId, deviceId], references: [schoolId, id], onDelete: NoAction)
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, teacherId, date])
+  @@index([schoolId, date])
+  @@map("teacher_attendance")
+}
+
+/// A breach of the school rules. Never deleted: a wrong entry is dismissed with a reason.
+model Violation {
+  id               String            @id @default(uuid()) @db.Uuid
+  schoolId         String            @map("school_id") @db.Uuid
+  studentId        String            @map("student_id") @db.Uuid
+  category         String
+  title            String
+  description      String?
+  severity         ViolationSeverity
+  points           Int
+  date             DateTime          @db.Date
+  status           ViolationStatus   @default(OPEN)
+  reportedByUserId String            @map("reported_by_user_id") @db.Uuid
+  closedByUserId   String?           @map("closed_by_user_id") @db.Uuid
+  closedAt         DateTime?         @map("closed_at")
+  closeNote        String?           @map("close_note")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  student Student @relation(fields: [schoolId, studentId], references: [schoolId, id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, studentId, date])
+  @@index([schoolId, status, createdAt])
+  @@map("violations")
 }
 
 model AuditLog {
