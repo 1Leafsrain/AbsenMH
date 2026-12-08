@@ -150,7 +150,7 @@ export class DevicesController {
     );
   }
 
-  /** The token is shown once and only its hash is kept. A lost token means a new device. */
+  /** The token is shown once and only its hash is kept. A lost token is replaced with POST /devices/:id/token. */
   @Roles(...ADMIN)
   @Post()
   create(@Auth() auth: AuthContext, @Body({ schema: deviceSchema }) body: z.infer<typeof deviceSchema>) {
@@ -176,6 +176,24 @@ export class DevicesController {
       if (done.count !== 1) throw new NotFoundException('Perangkat tidak ditemukan atau sudah dinonaktifkan.');
       await audit(tx, { ...actor(auth), action: 'device.revoke', targetType: 'device', targetId: deviceId });
       return { revoked: true };
+    });
+  }
+
+  /**
+   * A new token for an active device, for a token that was lost or may have leaked. Only the hash is stored, so the
+   * old token cannot be shown again; it stops working at once and the new one is shown once.
+   */
+  @Roles(...ADMIN)
+  @Post(':id/token')
+  @HttpCode(200)
+  rotateToken(@Auth() auth: AuthContext, @Param('id', { schema: id }) deviceId: string) {
+    const scope = tenant(auth);
+    const token = newDeviceToken(scope.schoolId);
+    return this.db.run(scope, async (tx) => {
+      const done = await tx.attendanceDevice.updateMany({ where: { schoolId: scope.schoolId, id: deviceId, revokedAt: null }, data: { tokenHash: hashDeviceToken(token) } });
+      if (done.count !== 1) throw new NotFoundException('Perangkat tidak ditemukan atau sudah dinonaktifkan.');
+      await audit(tx, { ...actor(auth), action: 'device.rotate_token', targetType: 'device', targetId: deviceId });
+      return { id: deviceId, token };
     });
   }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ConfirmButton, Field, Form, Panel, Select, Status } from '@/components/ui-kit';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -67,11 +67,20 @@ const when = (value: string | null) => (value ? new Date(value).toLocaleString('
 /** A secret shown once, with a copy button. */
 function Once({ title, text, onClose }: { title: string; text: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // A token made from the list below appears above it, so it is brought into view.
+  useEffect(() => {
+    setCopied(false);
+    box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [text]);
   return (
-    <div role="status" className="grid gap-2 rounded-xl border border-primary/40 bg-card p-4 text-sm">
+    <div ref={box} role="status" className="grid gap-2 rounded-xl border border-primary/40 bg-card p-4 text-sm">
       <p className="font-semibold">{title}</p>
       <p className="rounded-lg bg-muted p-2 font-mono text-xs break-all select-all">{text}</p>
-      <p className="text-muted-foreground">Hanya ditampilkan sekali. Hanya hash-nya yang disimpan, jadi token yang hilang berarti membuat perangkat baru.</p>
+      <p className="text-muted-foreground">
+        Hanya ditampilkan sekali: yang disimpan hanya hash-nya, jadi token ini tidak bisa dilihat lagi setelah ditutup. Bila hilang, pakai Ganti token di daftar
+        perangkat.
+      </p>
       <div className="flex gap-2">
         <Button type="button" size="sm" onClick={async () => { await navigator.clipboard.writeText(text); setCopied(true); }}>{copied ? 'Tersalin' : 'Salin'}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>Tutup</Button>
@@ -158,18 +167,27 @@ export function DevicesPanel({ devices }: { devices: ReturnType<typeof useApi<De
             {device.revokedAt ? (
               <Badge variant="destructive">Dinonaktifkan</Badge>
             ) : (
-              <ConfirmButton
-                label="Nonaktifkan"
-                yes="Ya, nonaktifkan"
-                onConfirm={async () => {
-                  await api(`/devices/${device.id}/revoke`, { method: 'POST', body: {} });
-                  devices.reload();
-                }}
-              />
+              <>
+                <NewToken device={device} onToken={(fresh) => setToken({ name: device.name, token: fresh, real: !device.simulated })} />
+                <ConfirmButton
+                  label="Nonaktifkan"
+                  yes="Ya, nonaktifkan"
+                  onConfirm={async () => {
+                    await api(`/devices/${device.id}/revoke`, { method: 'POST', body: {} });
+                    devices.reload();
+                  }}
+                />
+              </>
             )}
           </li>
         ))}
       </ul>
+      {!!devices.data?.some((device) => !device.revokedAt) && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          Token perangkat tidak bisa dilihat ulang, karena yang disimpan hanya hash-nya (seperti kata sandi). Bila token hilang atau mungkin bocor, pilih Ganti
+          token: token lama langsung berhenti berlaku, lalu tempel token baru di layar gerbang atau pembaca kartu.
+        </p>
+      )}
       <Form
         submit="Tambah perangkat"
         onSubmit={async ({ name, kind: chosen, location, mode }) => {
@@ -191,6 +209,44 @@ export function DevicesPanel({ devices }: { devices: ReturnType<typeof useApi<De
         </Select>
       </Form>
     </Panel>
+  );
+}
+
+/** Replaces a device's token after a confirmation, since the gate using the old one stops at once. */
+function NewToken({ device, onToken }: { device: Device; onToken: (token: string) => void }) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function rotate() {
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await api<{ token: string }>(`/devices/${device.id}/token`, { method: 'POST', body: {} });
+      onToken(data.token);
+      setArmed(false);
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+    setBusy(false);
+  }
+
+  if (!armed) {
+    return (
+      <Button type="button" size="sm" variant="outline" onClick={() => setArmed(true)}>
+        Ganti token
+      </Button>
+    );
+  }
+  return (
+    <span className="flex w-full flex-wrap items-center gap-2 rounded-lg bg-muted/60 p-2">
+      <span className="flex-1 text-xs">
+        Token lama {device.name} langsung berhenti berlaku{device.simulated ? '' : '; layar gerbang atau pembacanya harus diisi token baru'}.
+      </span>
+      <Button type="button" size="sm" disabled={busy} onClick={rotate}>{busy ? 'Membuat...' : 'Ya, buat token baru'}</Button>
+      <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setArmed(false)}>Batal</Button>
+      {error && <span role="alert" className="w-full text-xs text-destructive">{error}</span>}
+    </span>
   );
 }
 

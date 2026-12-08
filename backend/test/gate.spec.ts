@@ -151,6 +151,36 @@ describe('the screen at the gate', () => {
     expect((await beat(spare.body.data.token)).status).toBe(401);
   });
 
+  it('replaces a lost token: the old one stops at once, the new one works, and only the hash is kept', async () => {
+    const beat = (value: string) => request(server()).post('/v1/devices/heartbeat').set('X-Device-Token', value);
+    const made = await post('admin', '/devices', { name: 'Gerbang Belakang', kind: 'RFID_READER', simulated: false });
+    const old = made.body.data.token as string;
+    expect((await beat(old)).status).toBe(200);
+
+    const rotated = await post('admin', `/devices/${made.body.data.id}/token`, {});
+    expect([rotated.status, rotated.body.error?.message]).toEqual([200, undefined]);
+    const fresh = rotated.body.data.token as string;
+    expect(rotated.body.data).toEqual({ id: made.body.data.id, token: expect.stringMatching(new RegExp(`^dv1\\.${a.schoolId}\\.`)) });
+    expect(fresh).not.toBe(old);
+    expect((await beat(old)).status).toBe(401);
+    expect((await beat(fresh)).status).toBe(200);
+
+    const stored = await db.run({ schoolId: a.schoolId }, (tx) => tx.attendanceDevice.findUniqueOrThrow({ where: { id: made.body.data.id } }));
+    expect(JSON.stringify(stored)).not.toContain(fresh.split('.')[2]);
+    const listed = await get('admin', '/devices');
+    expect(JSON.stringify(listed.body.data)).not.toContain(fresh.split('.')[2]);
+    const audited = await db.run({ schoolId: a.schoolId }, (tx) => tx.auditLog.findMany({ where: { schoolId: a.schoolId, action: 'device.rotate_token', targetId: made.body.data.id } }));
+    expect(audited).toHaveLength(1);
+    expect(JSON.stringify(audited)).not.toContain(fresh.split('.')[2]);
+
+    // Another school's administrator, and everyone who is not an administrator, cannot; nor can a revoked device get one.
+    expect(await status(post('adminB', `/devices/${made.body.data.id}/token`, {}))).toBe(404);
+    for (const who of ['teacher', 'student', 'guardian']) expect(await status(post(who, `/devices/${made.body.data.id}/token`, {}))).toBe(403);
+    expect((await beat(fresh)).status).toBe(200);
+    expect(await status(post('admin', `/devices/${made.body.data.id}/revoke`, {}))).toBe(200);
+    expect(await status(post('admin', `/devices/${made.body.data.id}/token`, {}))).toBe(404);
+  });
+
   it('keeps a second tap in the morning as an arrival', async () => {
     expect(await tap('A0A0A001', '07:30')).toMatchObject({ direction: 'IN', effect: 'ALREADY_MARKED', display: { arrivedAt: '06:50', departedAt: null } });
   });
