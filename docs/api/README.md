@@ -100,7 +100,7 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `GET /attendance/classes` | A, G |
 | `GET, PUT /attendance/roll` | A; G (harian: wali kelas; mapel: pengajar mengisi, wali kelas membaca) |
 | `GET /attendance/recap` | A, G (sama dengan hak baca di atas) |
-| `GET /attendance/check-in` (pelajaran kelasnya hari ini, terbuka atau tidak, dan absen yang sudah tercatat), `POST /attendance/check-in` (`{ lessonId }`; hanya bila sekolah mengizinkan, 10 menit sebelum mulai sampai selesai) | S |
+| `GET /attendance/check-in` (pelajaran kelasnya hari ini, terbuka atau tidak, dan absen yang sudah tercatat), `POST /attendance/check-in` (`{ lessonId }`; hanya bila sekolah mengizinkan, 10 menit sebelum mulai sampai selesai, dan setelah siswa tercatat hadir di sekolah hari itu dan belum pulang) | S |
 | `GET /attendance/summary`, `GET /attendance/students/:id` | A, G (kelas perwalian), S dan W (miliknya) |
 | `GET, POST /leave-requests`, `GET /leave-requests/students`, `DELETE /leave-requests/:id` | A, G (kelas perwalian), S dan W (miliknya); tarik hanya oleh pengirim sebelum diputuskan |
 | `POST /leave-requests/:id/review` | A, G (wali kelas) |

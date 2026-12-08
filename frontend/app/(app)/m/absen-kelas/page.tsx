@@ -19,6 +19,8 @@ interface CheckInDay {
   date: string;
   time: string;
   className: string | null;
+  /** Today's daily mark, from the gate or the homeroom teacher. Lesson check-in needs it present and not gone home. */
+  arrival: { status: AttendanceStatus; source: AttendanceSource; time: string | null; leftTime: string | null } | null;
   /** Why no lesson can be checked into today, when that holds for all of them. */
   blocked: string | null;
   lessons: {
@@ -83,7 +85,7 @@ function CheckInList() {
     <>
       <PageTitle
         title="Absen Kelas"
-        description="Absen untuk pelajaran yang sedang berlangsung. Tombol Absen muncul mulai 10 menit sebelum pelajaran dimulai sampai pelajaran selesai. Guru pengajar tetap bisa mengubah absensi Anda."
+        description="Absen untuk pelajaran yang sedang berlangsung. Tempelkan kartu di gerbang dulu; tombol Absen muncul mulai 10 menit sebelum pelajaran dimulai sampai pelajaran selesai. Guru pengajar tetap bisa mengubah absensi Anda."
       />
       <Status loading={loading} error={data ? undefined : error} />
       {data && (
@@ -92,6 +94,16 @@ function CheckInList() {
             {longDate(data.date)} · pukul {dotted(data.time)}
             {data.className && <span className="font-normal text-muted-foreground"> · Kelas {data.className}</span>}
           </p>
+          {data.enabled && data.arrival && (
+            <p className="text-sm">
+              Masuk sekolah: <span className={cn('font-semibold', statusTone[data.arrival.status])}>{statusText[data.arrival.status]}</span>
+              <span className="text-muted-foreground">
+                {' '}
+                · {data.arrival.source === 'MANUAL' ? 'dicatat wali kelas' : `${sourceText[data.arrival.source].toLowerCase()}${data.arrival.time ? ` pukul ${dotted(data.arrival.time)}` : ''}`}
+                {data.arrival.leftTime && ` · pulang pukul ${dotted(data.arrival.leftTime)}`}
+              </span>
+            </p>
+          )}
           {data.blocked && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{data.blocked}</p>}
           {message && <p role={message.failed ? 'alert' : 'status'} className={message.failed ? 'text-sm text-destructive' : 'text-sm font-medium text-green-800'}>{message.text}</p>}
           <Panel title="Pelajaran hari ini">

@@ -68,7 +68,7 @@ function CheckInSwitch() {
       </label>
       <p className="text-muted-foreground">
         {on
-          ? 'Siswa menekan Absen dari akunnya selama pelajaran berlangsung. Guru pengajar tetap bisa mengoreksi.'
+          ? 'Siswa menekan Absen dari akunnya selama pelajaran berlangsung, dan hanya setelah tercatat hadir di sekolah hari itu (tap kartu di gerbang, atau dicatat wali kelas bila lupa kartu) dan belum tap pulang. Guru pengajar tetap bisa mengoreksi.'
           : 'Mati: cocok bila siswa tidak boleh membawa HP. Absensi per mata pelajaran diisi guru pengajar (Hadir, Sakit, Izin, Alpa).'}
       </p>
       {error && <p role="alert" className="text-destructive">{error}</p>}

@@ -50,6 +50,9 @@ const login = async (email: string) => {
 const schoolDay = (offset = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(new Date(Date.now() + offset * 86_400_000));
 const TODAY = schoolDay();
 const WEEKDAY = new Date(TODAY).getUTCDay() || 7;
+// The gate treats Saturday and Sunday as days off and records nothing; the homeroom teacher's mark still counts.
+const WEEKEND = WEEKDAY >= 6;
+const CARD = 'C0FFEE01';
 const NOW = minutesOf(localTime(new Date(), ZONE));
 const clockAt = (minutes: number) => {
   const kept = Math.min(Math.max(minutes, 0), 23 * 60 + 59);
@@ -60,6 +63,18 @@ const clockAt = (minutes: number) => {
 const running = () => ({ startTime: clockAt(NOW - 5), endTime: clockAt(NOW + 4) });
 const startingSoon = () => ({ startTime: clockAt(NOW + 5), endTime: clockAt(NOW + 30) });
 const ayu = () => a.students[0];
+const tap = () => data(post('admin', `/devices/${ids.gate}/simulate-tap`, { identifier: CARD }));
+/** A tap sent the way a real reader sends it, at a chosen time (readers may run up to five minutes ahead). */
+const readerTap = async (occurredAt: Date) => {
+  const response = await request(server())
+    .post('/v1/devices/events')
+    .set('X-Device-Token', ids.gateToken)
+    .send({ events: [{ eventKey: `test-${randomBytes(6).toString('hex')}`, identifier: CARD, occurredAt: occurredAt.toISOString() }] });
+  expect(response.status).toBe(200);
+  return response.body.data.results[0] as { result: string; effect: string | null };
+};
+const daily = (status: string) =>
+  put('teacher', '/attendance/roll', { classId: a.homeroom.id, date: TODAY, entries: [{ studentId: ayu().id, status }] });
 
 beforeAll(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -93,6 +108,12 @@ beforeAll(async () => {
   // The other class is taught by a second teacher, since one teacher cannot be in two rooms at once.
   const second = await created('admin', '/teachers', { employeeNumber: 'G-003', fullName: 'Pak Guru Kedua' });
   ids.otherClass = await created('admin', '/lessons', { classId: a.other.id, subjectId: ids.math, teacherId: second, weekday: WEEKDAY, ...running() });
+  const reader = await post('admin', '/devices', { name: 'Gerbang (simulasi)', kind: 'RFID_READER', location: 'Gerbang' });
+  expect(reader.status).toBe(201);
+  const gate = reader.body.data as { id: string; token: string };
+  ids.gate = gate.id;
+  ids.gateToken = gate.token;
+  await created('admin', '/credentials', { kind: 'RFID_CARD', identifier: CARD, studentId: ayu().id });
   const subjectB = await created('adminB', '/subjects', { code: 'mtk', name: 'Matematika' });
   ids.lessonB = await created('adminB', '/lessons', { classId: b.homeroom.id, subjectId: subjectB, teacherId: b.teacher.id, weekday: WEEKDAY, ...running() });
 });
@@ -123,7 +144,8 @@ describe('the school switch', () => {
 describe('checking in', () => {
   it("lists today's lessons of the student's own class with whether each is open", async () => {
     const today = await data(get('student', '/attendance/check-in'));
-    expect(today).toMatchObject({ enabled: true, blocked: null });
+    // Listed before the student is at school, so they can see what is coming.
+    expect(today).toMatchObject({ enabled: true, arrival: null });
     const byId = Object.fromEntries(today.lessons.map((row: { id: string }) => [row.id, row]));
     expect(byId[ids.mathNow]).toMatchObject({ subject: 'Matematika', teacher: 'Ibu Guru Contoh', state: 'OPEN', mark: null });
     expect(byId[ids.artSoon]).toMatchObject({ subject: 'Seni Budaya', state: 'OPEN', mark: null });
@@ -134,12 +156,39 @@ describe('checking in', () => {
     for (const who of ['admin', 'teacher', 'guardian']) expect(await status(get(who, '/attendance/check-in'))).toBe(403);
   });
 
+  it('waits until the student is at school today: tapped in at the gate, or marked present by the homeroom teacher', async () => {
+    const before = await data(get('student', '/attendance/check-in'));
+    expect(before).toMatchObject({ enabled: true, arrival: null, blocked: expect.stringMatching(/gerbang/) });
+    const refused = await post('student', '/attendance/check-in', { lessonId: ids.artSoon });
+    expect([refused.status, refused.body.error?.message]).toEqual([400, before.blocked]);
+
+    const tapped = await tap();
+    if (WEEKEND) {
+      expect(tapped.effect).toBe('WEEKEND');
+      expect(await status(daily('PRESENT'))).toBe(200);
+    } else {
+      expect(['PRESENT', 'LATE']).toContain(tapped.effect);
+      expect((await data(get('student', '/attendance/check-in'))).arrival).toMatchObject({ source: 'RFID', time: expect.stringMatching(/^\d\d:\d\d$/), leftTime: null });
+    }
+
+    // Sick, excused or absent for the day: no lesson check-in, whatever the gate said.
+    expect(await status(daily('SICK'))).toBe(200);
+    const sick = await data(get('student', '/attendance/check-in'));
+    expect(sick.blocked).toMatch(/Sakit/);
+    expect(await status(post('student', '/attendance/check-in', { lessonId: ids.artSoon }))).toBe(400);
+    // Forgot the card: the homeroom teacher's tick is enough.
+    expect(await status(daily('PRESENT'))).toBe(200);
+    expect(await data(get('student', '/attendance/check-in'))).toMatchObject({ blocked: null, arrival: { status: 'PRESENT', source: 'MANUAL', time: null } });
+    const lessonMarks = await db.run({ schoolId: a.schoolId }, (tx) => tx.attendanceMark.count({ where: { studentId: ayu().id, subjectId: { not: null } } }));
+    expect(lessonMarks).toBe(0);
+  });
+
   it('marks the student present once, for a running lesson of their class only', async () => {
     // Checking in a few minutes before the lesson starts counts as on time.
     const first = await data(post('student', '/attendance/check-in', { lessonId: ids.artSoon }));
     expect(first).toEqual({ recorded: true, status: 'PRESENT', source: 'SELF' });
     expect(await data(post('student', '/attendance/check-in', { lessonId: ids.artSoon }))).toEqual({ recorded: false, status: 'PRESENT', source: 'SELF' });
-    const marks = await db.run({ schoolId: a.schoolId }, (tx) => tx.attendanceMark.findMany({ where: { studentId: ayu().id } }));
+    const marks = await db.run({ schoolId: a.schoolId }, (tx) => tx.attendanceMark.findMany({ where: { studentId: ayu().id, subjectId: { not: null } } }));
     expect(marks).toHaveLength(1);
     expect(marks[0]).toMatchObject({ subjectId: ids.art, classId: a.homeroom.id, status: 'PRESENT', source: 'SELF', arrivedAt: expect.any(Date) });
     const row = (await data(get('student', '/attendance/check-in'))).lessons.find((lesson: { id: string }) => lesson.id === ids.artSoon);
@@ -171,6 +220,18 @@ describe('checking in', () => {
     expect(await data(post('student', '/attendance/check-in', { lessonId: ids.mathNow }))).toEqual({ recorded: false, status: 'ABSENT', source: 'MANUAL' });
     const after = await data(get('teacher', `/attendance/roll?classId=${a.homeroom.id}&date=${TODAY}&subjectId=${ids.math}`));
     expect(after.students.find((row: { studentId: string }) => row.studentId === ayu().id)).toMatchObject({ status: 'ABSENT', source: 'MANUAL', arrivedTime: null });
+  });
+
+  it('stops once the student has tapped out at the gate', async () => {
+    if (NOW < 1 || NOW > 23 * 60 + 55) return;
+    expect(await status(put('admin', '/settings/attendance', { lateAfterMinutes: 15, departureStart: clockAt(NOW - 1) }))).toBe(200);
+    // Two minutes ahead, past the minute in which the same card is ignored after the morning tap.
+    expect((await readerTap(new Date(Date.now() + 120_000))).effect).toMatch(/^LEFT/);
+    const after = await data(get('student', '/attendance/check-in'));
+    expect(after.blocked).toMatch(/pulang/);
+    expect(after.arrival.leftTime).toMatch(/^\d\d:\d\d$/);
+    expect(await status(post('student', '/attendance/check-in', { lessonId: ids.mathNow }))).toBe(400);
+    expect(await status(put('admin', '/settings/attendance', { lateAfterMinutes: 15 }))).toBe(200);
   });
 
   it('stops when the school turns it off again', async () => {

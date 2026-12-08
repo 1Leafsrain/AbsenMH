@@ -1,5 +1,7 @@
 // Students marking themselves present for the lesson that is running, when their school allows it. The subject's
-// teacher can still tick or correct the same roll call by hand. See ADR 0013.
+// teacher can still tick or correct the same roll call by hand. A student must first be present at school that day
+// (tapped in at the gate, or marked present by the homeroom teacher) and not yet gone home, so an account lent to a
+// friend cannot check in from elsewhere. See ADR 0013.
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { audit } from '../audit/audit.js';
@@ -24,6 +26,16 @@ export function lessonState(time: string, lesson: { startTime: string; endTime: 
   return 'OPEN';
 }
 
+const notHere: Record<string, string> = { SICK: 'Sakit', EXCUSED: 'Izin', ABSENT: 'Alpa' };
+
+/** Why a student who is not at school today cannot check in for a lesson, or null when they are. */
+export function presenceProblem(daily: { status: string; departedAt: Date | null } | null): string | null {
+  if (!daily) return 'Tempelkan kartu Anda di gerbang dulu. Absen pelajaran baru bisa dipakai setelah Anda tercatat hadir di sekolah hari ini.';
+  if (notHere[daily.status]) return `Anda tercatat ${notHere[daily.status]} hari ini, jadi tidak bisa absen pelajaran. Hubungi wali kelas bila ini keliru.`;
+  if (daily.departedAt) return 'Anda sudah tercatat pulang hari ini.';
+  return null;
+}
+
 /** 1 = Monday ... 7 = Sunday, as lessons store it. */
 const weekdayOf = (date: Date) => date.getUTCDay() || 7;
 
@@ -39,7 +51,12 @@ async function context(tx: Tx, auth: AuthContext) {
       })
     : null;
   const inYear = !!schoolClass && now.today >= schoolClass.academicYear.startDate && now.today <= schoolClass.academicYear.endDate;
-  return { schoolId, student, schoolClass, inYear, enabled: settings?.studentCheckIn ?? false, lateAfterMinutes: settings?.lateAfterMinutes ?? 15, ...now };
+  // Today's daily mark: from the gate, or from the homeroom teacher for a student who forgot their card.
+  const daily = await tx.attendanceMark.findFirst({
+    where: { schoolId, studentId: student.id, date: now.today, subjectId: null },
+    select: { status: true, source: true, arrivedAt: true, departedAt: true },
+  });
+  return { schoolId, student, schoolClass, inYear, daily, enabled: settings?.studentCheckIn ?? false, lateAfterMinutes: settings?.lateAfterMinutes ?? 15, ...now };
 }
 
 @Controller('attendance/check-in')
@@ -51,7 +68,7 @@ export class LessonCheckInController {
   @Get()
   today(@Auth() auth: AuthContext) {
     return this.db.run(tenant(auth), async (tx) => {
-      const { schoolId, student, schoolClass, inYear, enabled, today, time, timezone } = await context(tx, auth);
+      const { schoolId, student, schoolClass, inYear, daily, enabled, today, time, timezone } = await context(tx, auth);
       const lessons = schoolClass
         ? await tx.lesson.findMany({
             where: { schoolId, classId: schoolClass.id, weekday: weekdayOf(today) },
@@ -71,6 +88,14 @@ export class LessonCheckInController {
         date: day(today),
         time,
         className: schoolClass?.name ?? null,
+        arrival: daily
+          ? {
+              status: daily.status,
+              source: daily.source,
+              time: daily.arrivedAt ? localTime(daily.arrivedAt, timezone) : null,
+              leftTime: daily.departedAt ? localTime(daily.departedAt, timezone) : null,
+            }
+          : null,
         // Why no lesson can be checked into today, when that is the case for all of them.
         blocked: !enabled
           ? 'Sekolah tidak memakai absen mandiri. Absensi pelajaran diisi oleh guru pengajar.'
@@ -78,7 +103,7 @@ export class LessonCheckInController {
             ? 'Anda belum terdaftar di kelas mana pun.'
             : !inYear
               ? 'Hari ini di luar tahun ajaran kelas Anda.'
-              : null,
+              : presenceProblem(daily),
         lessons: lessons.map((lesson) => {
           const mark = bySubject.get(lesson.subject.id);
           return {
@@ -98,14 +123,15 @@ export class LessonCheckInController {
 
   /**
    * Marks the student present (or late, past the school's grace period) for a lesson of their class that is running
-   * now. A mark that already exists, the student's own or the teacher's, is left as it is.
+   * now, once they are present at school today. A mark that already exists, the student's own or the teacher's, is
+   * left as it is.
    */
   @Roles('STUDENT')
   @Post()
   @HttpCode(200)
   checkIn(@Auth() auth: AuthContext, @Body({ schema: checkInSchema }) body: z.infer<typeof checkInSchema>) {
     return this.db.run(tenant(auth), async (tx) => {
-      const { schoolId, student, schoolClass, inYear, enabled, lateAfterMinutes, today, time } = await context(tx, auth);
+      const { schoolId, student, schoolClass, inYear, daily, enabled, lateAfterMinutes, today, time } = await context(tx, auth);
       if (!enabled) throw new ForbiddenException('Sekolah tidak memakai absen mandiri. Absensi pelajaran diisi oleh guru pengajar.');
       if (!schoolClass) throw new BadRequestException('Anda belum terdaftar di kelas mana pun.');
       const lesson = await tx.lesson.findFirst({
@@ -118,6 +144,8 @@ export class LessonCheckInController {
       const state = lessonState(time, lesson);
       if (state === 'UPCOMING') throw new BadRequestException(`Absen untuk pelajaran ini dibuka ${OPENS_BEFORE_MINUTES} menit sebelum pukul ${lesson.startTime}.`);
       if (state === 'CLOSED') throw new BadRequestException('Pelajaran ini sudah selesai. Minta guru pengajar mengisi absensi Anda.');
+      const away = presenceProblem(daily);
+      if (away) throw new BadRequestException(away);
 
       const late = minutesOf(time) > minutesOf(lesson.startTime) + lateAfterMinutes;
       const made = await tx.attendanceMark.createMany({
