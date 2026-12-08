@@ -46,7 +46,7 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `GET /academic-years` | A, G |
 | `GET /classes`, `GET /classes/:id` | A, G (kelas perwalian) |
 | `POST /academic-years`, `POST /classes`, `POST /classes/:id/students` | A |
-| `GET, POST /teachers` | A |
+| `GET, POST /teachers` (daftar membawa `email` akun dan `homeroomOf`), `PUT /teachers/:id` (`employeeNumber`, `fullName`), `POST /teachers/import` (`rows[]`: `employeeNumber`, `fullName`, `email` opsional; maks. 300; semua atau tidak sama sekali; baris dengan email mendapat akun dan `initialPassword` yang dikembalikan sekali) | A |
 | `GET /bulletin` (ringkasan untuk dashboard) | A, G, S, W |
 | `GET /announcements`, `GET /agenda-events` | A, G, S, W (selain A: hanya yang ditujukan ke semua atau perannya) |
 | `POST /announcements`, `PUT, DELETE /announcements/:id` | A |

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useSession } from '@/components/app-shell';
+import { TEACHER_ATTENDANCE } from '@/lib/features';
 import { formatDate } from '@/components/bulletin';
 import { Field, PageTitle, Panel, Select, Status } from '@/components/ui-kit';
 import { Badge } from '@/components/ui/badge';
@@ -39,6 +40,7 @@ const todayLocal = () => new Intl.DateTimeFormat('en-CA').format(new Date());
 
 export default function TeacherAttendance() {
   const role = useSession().me.membership?.role;
+  if (!TEACHER_ATTENDANCE) return <Status error="Absensi guru tidak dipakai: kehadiran guru dicatat di sistem kedinasan." />;
   if (role === 'SCHOOL_ADMIN') return <AdminSheet />;
   if (role === 'TEACHER') return <OwnDays />;
   return <Status error="Halaman ini untuk admin sekolah dan guru." />;

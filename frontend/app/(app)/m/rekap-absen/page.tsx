@@ -7,7 +7,8 @@ import { Field, PageTitle, Select, Status } from '@/components/ui-kit';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useApi } from '@/lib/api';
-import { type ClassChoices, downloadCsv, percent, type Recap, STATUSES, statusText } from '@/lib/attendance';
+import { type ClassChoices, percent, type Recap, recapFileName, recapWorkbook, STATUSES, statusText } from '@/lib/attendance';
+import { download } from '@/lib/xlsx';
 
 const DAILY = 'daily';
 
@@ -36,18 +37,7 @@ export default function AttendanceRecap() {
   const data = recap.data;
   const period = data ? `${formatDate(data.from)} – ${formatDate(data.to)}` : '';
 
-  function exportCsv(result: Recap) {
-    downloadCsv(`rekap-absen-${result.className}-${result.from}-${result.to}.csv`, [
-      ['NIS', 'Nama', ...STATUSES.map((status) => statusText[status]), 'Jumlah catatan', 'Persentase hadir'],
-      ...result.students.map((student) => [
-        student.studentNumber,
-        student.fullName,
-        ...STATUSES.map((status) => student.counts[status]),
-        student.total,
-        percent(student.rate),
-      ]),
-    ]);
-  }
+  const exportExcel = (result: Recap) => download(recapWorkbook(result, school?.name), recapFileName(result));
 
   return (
     <>
@@ -69,7 +59,7 @@ export default function AttendanceRecap() {
         {!!data?.students.length && (
           <div className="flex gap-2">
             <Button type="button" onClick={() => window.print()}>Cetak rekap</Button>
-            <Button type="button" variant="outline" onClick={() => exportCsv(data)}>Unduh CSV</Button>
+            <Button type="button" variant="outline" onClick={() => exportExcel(data)}>Unduh Excel</Button>
           </div>
         )}
       </div>

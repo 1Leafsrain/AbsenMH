@@ -19,7 +19,7 @@ Daftar fitur klien meminta absensi harian dan per mata pelajaran, data sakit/izi
 | Sakit/izin | Dikirim siswa atau wali (7 hari ke belakang sampai 30 hari ke depan), diputuskan wali kelas atau admin; yang dicatat staf langsung berlaku. Persetujuan mengubah catatan "alpa" pada rentang itu menjadi sakit/izin | Tanpa unggah surat dokter. Pembatalan setelah disetujui belum ada |
 | Kerahasiaan alasan | Alasan hanya terbaca admin, wali kelas, siswa, dan walinya. Guru mapel hanya melihat jenisnya | Catatan per absen terbaca siswa dan wali |
 | WhatsApp | Tombol membuka WhatsApp dengan pesan berisi nama siswa, tanggal, dan status; guru yang mengirim. Hanya admin dan wali kelas | Isi pesan ikut dikirim ke WhatsApp lewat tautan saat tombol ditekan. Tidak ada pengiriman otomatis |
-| Rekap dan cetak | Rekap per siswa (cetak dan CSV), lembar bulanan terisi atau kosong, ringkasan di halaman kenaikan kelas | Belum masuk rapor karena rentang semester belum disimpan |
+| Rekap dan cetak | Rekap per siswa (cetak dan Excel .xlsx; sebelumnya CSV, diganti di [ADR 0014](0014-teacher-data.md)), lembar bulanan terisi atau kosong, ringkasan di halaman kenaikan kelas | Belum masuk rapor karena rentang semester belum disimpan |
 
 ## Konsekuensi
 

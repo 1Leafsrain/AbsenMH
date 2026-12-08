@@ -43,6 +43,7 @@ import {
   Vote,
   Wallet,
 } from 'lucide-react';
+import { TEACHER_ATTENDANCE } from './features';
 import type { Me, Role } from './types';
 
 export interface MenuItem {
@@ -165,7 +166,7 @@ const groups: { title: string; pages: ReturnType<typeof page>[] }[] = [
       page(all, 'Absensi Siswa', CalendarCheck, '/m/absensi'),
       page(['STUDENT'], 'Absen Kelas', UserCheck, '/m/absen-kelas'),
       page(all, 'Sakit & Izin', NotebookPen, '/m/izin'),
-      page(['SCHOOL_ADMIN', 'TEACHER'], 'Absensi Guru', CalendarCheck, '/m/absensi-guru'),
+      ...(TEACHER_ATTENDANCE ? [page(['SCHOOL_ADMIN', 'TEACHER'], 'Absensi Guru', CalendarCheck, '/m/absensi-guru')] : []),
       page(admin, 'Monitor Gerbang', DoorOpen, '/m/monitor-gerbang'),
       page(admin, 'Kartu & Perangkat Absensi', Nfc, '/m/perangkat'),
       page(admin, 'Kartu Absensi', IdCard, '/m/kartu-absensi'),

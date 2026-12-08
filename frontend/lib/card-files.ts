@@ -10,15 +10,31 @@ export interface CardLine {
   status: string;
 }
 
-/** The sheet the school fills in: one student per row. NIS and dates stay text so Excel keeps them as typed. */
+/** The most students one import file may hold; the server checks the same number. */
+export const MAX_STUDENT_ROWS = 500;
+
+/**
+ * The sheet the school fills in: one student per row. NIS and dates stay text so Excel keeps them as typed, and the
+ * class column is a drop-down of the "Daftar Kelas" sheet, so a class name cannot be mistyped.
+ */
 export function studentTemplate(classNames: string[]) {
   return workbook([
     {
       name: 'Siswa',
       header: true,
       textColumns: [0, 2, 3],
-      widths: [16, 36, 16, 16],
+      widths: [16, 36, 16, 20],
       rows: [['nis', 'nama', 'tanggal_lahir', 'kelas']],
+      dropdowns: [
+        {
+          column: 3,
+          lastRow: MAX_STUDENT_ROWS + 1,
+          sheet: 'Daftar Kelas',
+          count: classNames.length,
+          prompt: 'Pilih kelas dari daftar (klik panah di sebelah kanan sel), atau kosongkan.',
+          error: 'Kelas ini tidak ada di lembar "Daftar Kelas". Pilih dari daftar lewat panah di sebelah kanan sel, atau kosongkan.',
+        },
+      ],
     },
     {
       name: 'Petunjuk',
@@ -28,8 +44,10 @@ export function studentTemplate(classNames: string[]) {
         ['1. Isi lembar "Siswa", satu siswa per baris, mulai baris ke-2. Jangan ubah nama kolom di baris pertama.'],
         ['2. nis wajib dan tidak boleh sama dengan siswa yang sudah terdaftar. nama wajib.'],
         ['3. tanggal_lahir boleh kosong; tulis 31/12/2010 atau 2010-12-31.'],
-        ['4. kelas boleh kosong; bila diisi, tulis persis seperti di lembar "Daftar Kelas" (kelas tahun ajaran aktif).'],
-        ['5. Maksimal 500 siswa per berkas. Simpan sebagai Excel Workbook (.xlsx), lalu impor di halaman Data Siswa.'],
+        ['4. kelas boleh kosong. Bila diisi, pilih dari daftar: klik sel kelas, lalu panah di sebelah kanannya. Pilihannya diambil dari lembar "Daftar Kelas"'],
+        ['   (kelas tahun ajaran aktif saat template diunduh). Jangan ubah lembar itu; bila ada kelas baru, unduh ulang template.'],
+        ['   Data yang ditempel (paste) dari berkas lain tidak dicek oleh daftar ini, tetapi tetap diperiksa aplikasi saat impor.'],
+        [`5. Maksimal ${MAX_STUDENT_ROWS} siswa per berkas. Simpan sebagai Excel Workbook (.xlsx), lalu impor di halaman Data Siswa.`],
         ['6. Nomor kartu RFID dibuat otomatis oleh aplikasi untuk tiap siswa baru; tidak perlu diisi di sini.'],
       ],
     },

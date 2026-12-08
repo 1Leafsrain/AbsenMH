@@ -2,6 +2,7 @@ import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AcademicsController } from './academics/academics.controller.js';
+import { TeachersController } from './academics/teachers.controller.js';
 import { AccountsController } from './auth/accounts.controller.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthGuard } from './auth/auth.guard.js';
@@ -50,6 +51,7 @@ import { StudentsService } from './students/students.service.js';
     StudentsController,
     FamilyController,
     AcademicsController,
+    TeachersController,
     BulletinController,
     ExamsController,
     GradesController,

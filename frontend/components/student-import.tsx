@@ -7,12 +7,11 @@ import { type ChangeEvent, useState } from 'react';
 import { Panel } from '@/components/ui-kit';
 import { Button } from '@/components/ui/button';
 import { api, ApiError, useApi } from '@/lib/api';
-import { cardList, datedName, studentTemplate } from '@/lib/card-files';
+import { cardList, datedName, MAX_STUDENT_ROWS as MAX_ROWS, studentTemplate } from '@/lib/card-files';
 import { type StudentRow, studentRows, studentRowsOf } from '@/lib/csv';
 import type { SchoolClass } from '@/lib/types';
 import { download, excelDate, readWorkbook } from '@/lib/xlsx';
 
-const MAX_ROWS = 500;
 const MAX_BYTES = 2_000_000;
 
 interface Imported {
@@ -88,8 +87,9 @@ export function StudentImport({ onImported }: { onImported: () => void }) {
     <Panel title="Impor siswa dari Excel">
       <div className="grid gap-3 text-sm">
         <p className="text-muted-foreground">
-          Unduh template, isi satu siswa per baris (nis, nama, tanggal lahir, kelas), lalu pilih berkasnya di sini. Tiap siswa baru langsung mendapat nomor kartu
-          RFID. Berkas CSV dengan kolom yang sama juga diterima.
+          Unduh template, isi satu siswa per baris (nis, nama, tanggal lahir, kelas), lalu pilih berkasnya di sini. Kelas dipilih dari daftar di sel kelas,
+          sesuai kelas tahun ajaran aktif saat template diunduh. Tiap siswa baru langsung mendapat nomor kartu RFID. Berkas CSV dengan kolom yang sama juga
+          diterima.
         </p>
         <Button type="button" variant="outline" className="w-fit" onClick={template} disabled={classes.loading}>
           <Download aria-hidden /> Unduh template Excel

@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, useApi } from '@/lib/api';
-import { FACE_ID } from '@/lib/features';
+import { FACE_ID, TEACHER_ATTENDANCE } from '@/lib/features';
 import { cardList, datedName } from '@/lib/card-files';
 import type { SchoolClass, Teacher } from '@/lib/types';
 import { download } from '@/lib/xlsx';
@@ -155,9 +155,9 @@ export function CredentialsTable({ version, onChange }: { version: number; onCha
           <option value="BLOCKED">Diblokir</option>
         </Select>
         <Select label="Pemilik" value={holder} onChange={(event) => setHolder(event.target.value)}>
-          <option value="">Siswa dan guru</option>
+          <option value="">{TEACHER_ATTENDANCE ? 'Siswa dan guru' : 'Semua'}</option>
           <option value="STUDENT">Siswa</option>
-          <option value="TEACHER">Guru</option>
+          {TEACHER_ATTENDANCE && <option value="TEACHER">Guru</option>}
         </Select>
         <Select label="Kelas siswa" value={classId} onChange={(event) => setClassId(event.target.value)} disabled={holder === 'TEACHER'}>
           <option value="">Semua kelas</option>
@@ -303,7 +303,7 @@ export function CredentialsTable({ version, onChange }: { version: number; onCha
 }
 
 export function RegisterCredential({ onDone }: { onDone: (message: string) => void }) {
-  const teachers = useApi<Teacher[]>('/teachers');
+  const teachers = useApi<Teacher[]>(TEACHER_ATTENDANCE ? '/teachers' : null);
   const [holder, setHolder] = useState<'STUDENT' | 'TEACHER'>('STUDENT');
   const [student, setStudent] = useState<{ id: string; fullName: string; studentNumber: string } | null>(null);
   const [kind, setKind] = useState<'RFID_CARD' | 'FACE_REF'>('RFID_CARD');
@@ -311,7 +311,7 @@ export function RegisterCredential({ onDone }: { onDone: (message: string) => vo
   return (
     <Panel title="Daftarkan manual">
       <p className="mb-3 text-sm text-muted-foreground">
-        Nomor kartu siswa dibuat otomatis. Formulir ini untuk kartu guru{FACE_ID ? ', referensi wajah,' : ''} atau kartu siswa yang nomornya sudah tercetak dari pabrik.
+        Nomor kartu siswa dibuat otomatis. Formulir ini untuk {TEACHER_ATTENDANCE ? 'kartu guru, ' : ''}{FACE_ID ? 'referensi wajah, ' : ''}kartu siswa yang nomornya sudah tercetak dari pabrik.
       </p>
       <Form
         submit="Daftarkan"
@@ -338,10 +338,12 @@ export function RegisterCredential({ onDone }: { onDone: (message: string) => vo
           maxLength={64}
           autoComplete="off"
         />
-        <Select label="Pemilik" value={holder} onChange={(event) => setHolder(event.target.value as typeof holder)}>
-          <option value="STUDENT">Siswa</option>
-          <option value="TEACHER">Guru</option>
-        </Select>
+        {TEACHER_ATTENDANCE && (
+          <Select label="Pemilik" value={holder} onChange={(event) => setHolder(event.target.value as typeof holder)}>
+            <option value="STUDENT">Siswa</option>
+            <option value="TEACHER">Guru</option>
+          </Select>
+        )}
         {holder === 'TEACHER' ? (
           <Select label="Guru" name="teacherId" defaultValue="">
             <option value="" disabled>Pilih guru</option>

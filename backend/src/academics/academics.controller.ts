@@ -1,10 +1,9 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { audit } from '../audit/audit.js';
-import { createAccount } from '../auth/accounts.js';
 import { actor, Auth, type AuthContext, Roles, tenant } from '../auth/context.js';
 import { day, schoolNow } from '../common/school-time.js';
-import { account, date, id, text } from '../common/schemas.js';
+import { date, id, text } from '../common/schemas.js';
 import { Db } from '../database/db.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -26,7 +25,6 @@ const classSchema = z.strictObject({
 const classUpdateSchema = classSchema.omit({ academicYearId: true });
 const enrolSchema = z.strictObject({ studentId: id });
 const homeroomSchema = z.strictObject({ teacherId: id.nullable() });
-const teacherSchema = z.strictObject({ employeeNumber: text(30), fullName: text(), account: account.optional() });
 
 /** Teachers see only the classes they are homeroom teacher of. */
 function visibleClasses(auth: AuthContext): Prisma.SchoolClassWhereInput {
@@ -218,37 +216,6 @@ export class AcademicsController {
       await tx.classStudent.create({ data: { schoolId, classId, studentId: student.id, startDate: today } });
       await audit(tx, { ...actor(auth), action: 'class.enrol', targetType: 'student', targetId: student.id });
       return { enrolled: true };
-    });
-  }
-
-  @Roles('SCHOOL_ADMIN')
-  @Get('teachers')
-  teachers(@Auth() auth: AuthContext) {
-    const scope = tenant(auth);
-    return this.db.run(scope, (tx) =>
-      tx.teacher.findMany({
-        where: { schoolId: scope.schoolId },
-        select: { id: true, employeeNumber: true, fullName: true },
-        orderBy: { fullName: 'asc' },
-      }),
-    );
-  }
-
-  @Roles('SCHOOL_ADMIN')
-  @Post('teachers')
-  createTeacher(@Auth() auth: AuthContext, @Body({ schema: teacherSchema }) body: z.infer<typeof teacherSchema>) {
-    const scope = tenant(auth);
-    const { account: login, ...data } = body;
-    return this.db.run(scope, async (tx) => {
-      const userId = login
-        ? await createAccount(tx, scope.schoolId, 'TEACHER', { ...login, fullName: data.fullName })
-        : undefined;
-      const teacher = await tx.teacher.create({
-        data: { ...data, userId, schoolId: scope.schoolId },
-        select: { id: true, employeeNumber: true, fullName: true },
-      });
-      await audit(tx, { ...actor(auth), action: 'teacher.create', targetType: 'teacher', targetId: teacher.id });
-      return teacher;
     });
   }
 }

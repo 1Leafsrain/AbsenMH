@@ -1,6 +1,6 @@
 // Reads and writes simple Excel workbooks (.xlsx) in the browser, without a library. An .xlsx file is a zip of XML
 // files: writing stores them uncompressed, reading inflates them with the browser's DecompressionStream.
-// Only what the import template and the card list need: text and numbers, the first sheet when reading.
+// Only what the app's files need: text and numbers, drop-down lists, the first sheet when reading.
 
 export type CellValue = string | number | null | undefined;
 export interface SheetSpec {
@@ -12,6 +12,22 @@ export interface SheetSpec {
   textColumns?: number[];
   /** The first row is bold and stays in view while scrolling. */
   header?: boolean;
+  /** Columns whose cells only take a value from a list kept on another sheet, against typing mistakes. */
+  dropdowns?: Dropdown[];
+}
+
+export interface Dropdown {
+  /** The column (from 0) that gets the list. */
+  column: number;
+  /** The last row (as Excel counts, from 1) with the list; it starts below the header. */
+  lastRow: number;
+  /** The sheet holding the choices: its first column, below its header row. */
+  sheet: string;
+  /** How many choices that sheet holds. With none, no list is added. */
+  count: number;
+  /** Shown when a cell is selected, and when a typed value is not in the list. At most 255 characters each. */
+  prompt: string;
+  error: string;
 }
 
 // ---- zip ----------------------------------------------------------------------------------------------
@@ -157,7 +173,40 @@ const columnName = (index: number): string => (index < 26 ? String.fromCharCode(
 
 // ---- writing ------------------------------------------------------------------------------------------
 
-function sheetXml(sheet: SheetSpec) {
+const sheetName = (name: string) => name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
+/** The workbook-wide name of a dropdown's choices, such as Pilihan_1_3 for the first sheet, column D. */
+const choicesName = (sheetIndex: number, column: number) => `Pilihan_${sheetIndex + 1}_${column}`;
+const usable = (dropdown: Dropdown) => dropdown.count > 0;
+
+function validationsXml(sheet: SheetSpec, sheetIndex: number) {
+  const lists = (sheet.dropdowns ?? []).filter(usable);
+  if (!lists.length) return '';
+  const firstRow = sheet.header ? 2 : 1;
+  const items = lists.map((dropdown) => {
+    const column = columnName(dropdown.column);
+    return (
+      `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorStyle="stop" errorTitle="Pilih dari daftar"` +
+      ` error="${escape(dropdown.error.slice(0, 255))}" promptTitle="Pilih dari daftar" prompt="${escape(dropdown.prompt.slice(0, 255))}"` +
+      ` sqref="${column}${firstRow}:${column}${dropdown.lastRow}"><formula1>${choicesName(sheetIndex, dropdown.column)}</formula1></dataValidation>`
+    );
+  });
+  return `<dataValidations count="${items.length}">${items.join('')}</dataValidations>`;
+}
+
+/** Names pointing at each dropdown's choices. A name, not a reference to another sheet, works in every Excel since 2007. */
+function definedNamesXml(sheets: SheetSpec[]) {
+  const names = sheets.flatMap((sheet, sheetIndex) =>
+    (sheet.dropdowns ?? []).filter(usable).map((dropdown) => {
+      const source = sheetName(dropdown.sheet);
+      if (!sheets.some((other) => sheetName(other.name) === source)) throw new Error(`Lembar "${dropdown.sheet}" tidak ada.`);
+      const range = `'${source.replace(/'/g, "''")}'!$A$2:$A$${dropdown.count + 1}`;
+      return `<definedName name="${choicesName(sheetIndex, dropdown.column)}">${escape(range)}</definedName>`;
+    }),
+  );
+  return names.length ? `<definedNames>${names.join('')}</definedNames>` : '';
+}
+
+function sheetXml(sheet: SheetSpec, sheetIndex: number) {
   const text = new Set(sheet.textColumns ?? []);
   const width = Math.max(sheet.widths?.length ?? 0, ...sheet.rows.map((row) => row.length), 1);
   const columns = Array.from({ length: width }, (_, index) => {
@@ -181,7 +230,7 @@ function sheetXml(sheet: SheetSpec) {
   const frozen = sheet.header
     ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
     : '';
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${frozen}<cols>${columns}</cols><sheetData>${rows}</sheetData></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${frozen}<cols>${columns}</cols><sheetData>${rows}</sheetData>${validationsXml(sheet, sheetIndex)}</worksheet>`;
 }
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`;
@@ -189,7 +238,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleShe
 /** A workbook with the given sheets, ready to download. Sheet names are cut to Excel's 31 characters. */
 export function workbook(sheets: SheetSpec[]) {
   const encoder = new TextEncoder();
-  const names = sheets.map((sheet) => sheet.name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+  const names = sheets.map((sheet) => sheetName(sheet.name));
   const files = [
     {
       name: '[Content_Types].xml',
@@ -205,7 +254,7 @@ export function workbook(sheets: SheetSpec[]) {
       name: 'xl/workbook.xml',
       data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names
         .map((name, index) => `<sheet name="${escape(name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`)
-        .join('')}</sheets></workbook>`,
+        .join('')}</sheets>${definedNamesXml(sheets)}</workbook>`,
     },
     {
       name: 'xl/_rels/workbook.xml.rels',
@@ -214,7 +263,7 @@ export function workbook(sheets: SheetSpec[]) {
         .join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     },
     { name: 'xl/styles.xml', data: STYLES },
-    ...sheets.map((sheet, index) => ({ name: `xl/worksheets/sheet${index + 1}.xml`, data: sheetXml(sheet) })),
+    ...sheets.map((sheet, index) => ({ name: `xl/worksheets/sheet${index + 1}.xml`, data: sheetXml(sheet, index) })),
   ];
   return zip(files.map((file) => ({ name: file.name, data: encoder.encode(file.data) })));
 }

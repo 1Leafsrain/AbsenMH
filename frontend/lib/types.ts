@@ -59,6 +59,10 @@ export interface Teacher {
   id: string;
   employeeNumber: string;
   fullName: string;
+  /** Sign-in e-mail, when the teacher has an account. */
+  email?: string | null;
+  /** Classes of the active year this teacher is homeroom teacher of. */
+  homeroomOf?: string[];
 }
 export interface AcademicYear {
   id: string;

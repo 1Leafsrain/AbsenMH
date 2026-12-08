@@ -1,4 +1,5 @@
 // Attendance wording, colours and the spreadsheet export.
+import { workbook } from '@/lib/xlsx';
 
 export const STATUSES = ['PRESENT', 'LATE', 'SICK', 'EXCUSED', 'ABSENT'] as const;
 export type AttendanceStatus = (typeof STATUSES)[number];
@@ -96,19 +97,37 @@ export function monthRange(month: string) {
   return { from: `${month}-01`, to: new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10) };
 }
 
-/** A cell that starts like a formula is quoted as text, so a spreadsheet never runs it. */
-const cell = (value: string | number) => {
-  const text = String(value);
-  return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
-};
-
-/** Semicolons and a byte-order mark open correctly in a spreadsheet set to Indonesian. */
-export function downloadCsv(name: string, rows: (string | number)[][]) {
-  const body = rows.map((row) => row.map(cell).join(';')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([`﻿${body}`], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name.replace(/[^\w.-]+/g, '-');
-  link.click();
-  URL.revokeObjectURL(url);
+/**
+ * The recap as an Excel workbook: one row per student with the counts as numbers, and the class and period on a second
+ * sheet. Names are written as text cells, never as formulas, so a name such as "=1+1" is not run.
+ */
+export function recapWorkbook(recap: Recap, schoolName = '') {
+  return workbook([
+    {
+      name: 'Rekap',
+      header: true,
+      textColumns: [0, 1],
+      widths: [16, 36, 10, 10, 10, 10, 10, 16, 16],
+      rows: [
+        ['NIS', 'Nama', ...STATUSES.map((status) => statusText[status]), 'Jumlah catatan', 'Persentase hadir (%)'],
+        ...recap.students.map((student) => [student.studentNumber, student.fullName, ...STATUSES.map((status) => student.counts[status]), student.total, student.rate]),
+      ],
+    },
+    {
+      name: 'Keterangan',
+      textColumns: [1],
+      widths: [20, 60],
+      rows: [
+        ['Sekolah', schoolName],
+        ['Kelas', `${recap.className} (${recap.academicYear})`],
+        ['Absensi', recap.subject ?? 'Harian'],
+        ['Periode', `${recap.from} s.d. ${recap.to}`],
+        ['Hari tercatat', recap.recordedDays],
+        ['Persentase hadir', 'Hadir dan terlambat dibagi jumlah catatan; kosong bila belum ada catatan.'],
+      ],
+    },
+  ]);
 }
+
+/** A file name without spaces or characters some systems reject, such as rekap-absen-X-IPA-1-2026-07-13-2026-12-08.xlsx. */
+export const recapFileName = (recap: Recap) => `rekap-absen-${recap.className}-${recap.from}-${recap.to}`.replace(/[^\w.-]+/g, '-') + '.xlsx';
