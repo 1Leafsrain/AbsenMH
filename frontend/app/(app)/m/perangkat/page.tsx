@@ -1,7 +1,8 @@
 'use client';
 
 import { useSession } from '@/components/app-shell';
-import { CredentialsPanel, type Device, DevicesPanel, EventsPanel, Simulator, StartTimePanel, type TapEvent } from '@/components/devices';
+import { type CredentialSummary, SummaryLine } from '@/components/credentials';
+import { type Device, DevicesPanel, EventsPanel, Simulator, StartTimePanel, type TapEvent } from '@/components/devices';
 import { PageTitle, Panel, Status } from '@/components/ui-kit';
 import { useApi } from '@/lib/api';
 
@@ -9,6 +10,7 @@ export default function Devices() {
   const admin = useSession().me.membership?.role === 'SCHOOL_ADMIN';
   const devices = useApi<Device[]>(admin ? '/devices' : null);
   const events = useApi<TapEvent[]>(admin ? '/devices/events?limit=30' : null);
+  const cards = useApi<CredentialSummary>(admin ? '/credentials/summary' : null);
   if (!admin) return <Status error="Halaman ini hanya untuk admin sekolah." />;
 
   return (
@@ -28,7 +30,16 @@ export default function Devices() {
       <StartTimePanel />
       <DevicesPanel devices={devices} />
       {devices.data && <Simulator devices={devices.data} onTap={() => { events.reload(); devices.reload(); }} />}
-      <CredentialsPanel onChange={events.reload} />
+      <Panel title="Kartu dan referensi wajah">
+        <div className="grid gap-3 text-sm">
+          <Status loading={cards.loading} error={cards.error} />
+          {cards.data && <SummaryLine summary={cards.data} />}
+          <p>
+            Pendaftaran, pencarian, blokir, dan persetujuan ada di halaman{' '}
+            <a href="/m/kartu-absensi" className="font-semibold text-primary underline underline-offset-2">Kartu & Referensi Wajah</a>.
+          </p>
+        </div>
+      </Panel>
       <EventsPanel events={events} />
     </>
   );

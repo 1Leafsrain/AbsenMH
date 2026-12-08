@@ -104,6 +104,8 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `POST /leave-requests/:id/review` | A, G (wali kelas) |
 | `GET, POST /devices`, `POST /devices/:id/revoke`, `POST /devices/:id/simulate-tap`, `GET /devices/events` | A |
 | `GET, POST /credentials`, `POST /credentials/:id/block`, `/unblock`, `/consent`, `/withdraw-consent` | A |
+| `POST /credentials/issue-missing` (nomor kartu untuk semua siswa aktif yang belum punya kartu aktif), `POST /credentials/:id/replace` (kartu siswa hilang: blokir yang lama, buat nomor baru), `GET /credentials/export?q=&kind=&status=&holder=&classId=` (semua yang cocok, maks. 10.000, diaudit). `POST /students` dan `POST /students/import` membuat nomor kartu untuk siswa baru dan mengembalikannya | A |
+| `GET /credentials?q=&kind=&status=&holder=&classId=&limit=&cursor=` (cari nama, NIS/NIP, atau nomor kartu; per halaman dengan cursor; siswa membawa kelas aktifnya), `GET /credentials/summary` (jumlah kartu per jenis dan status, wajah tanpa persetujuan, siswa aktif tanpa kartu aktif) | A |
 | `POST /devices/events` (ketukan, batch 1-100), `POST /devices/heartbeat` (kabar perangkat, nama sekolah, jam server) | perangkat (`X-Device-Token`, tanpa sesi) |
 | `GET, PUT /settings/attendance` (jam masuk, toleransi, absen pulang dibuka mulai, jam pulang) | A |
 | `GET /gate/live` (angka hari ini, 50 ketukan terakhir, status perangkat) | A |

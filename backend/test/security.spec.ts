@@ -286,6 +286,105 @@ describe('cards, face references and taps (simulated devices)', () => {
     expect((await data(get('adminB', '/credentials')))).toEqual([]);
   });
 
+  it('lists cards a page at a time, with search and filters, only within the school', async () => {
+    const list = async (query: string, who = 'admin') =>
+      ((await data(get(who, `/credentials?${query}`))) as { identifier: string }[]).map((row) => row.identifier).sort();
+    expect(await list('q=ayu')).toEqual(['A1B2C3D4']);
+    expect(await list('q=b2b2')).toEqual(['B2B2B2B2']);
+    expect(await list('q=S-004')).toEqual(['C3C3C3C3']);
+    expect(await list('holder=TEACHER')).toEqual(['D4D4D4D4']);
+    expect(await list('kind=FACE_REF')).toEqual(['face-cici-001']);
+    expect(await list(`classId=${a.homeroom.id}`)).toEqual(['A1B2C3D4', 'B2B2B2B2']);
+    expect(await list(`classId=${a.homeroom.id}&q=budi`)).toEqual(['B2B2B2B2']);
+    expect((await data(get('admin', '/credentials?q=ayu')))[0].student).toEqual({ id: student(0).id, fullName: 'Ayu', studentNumber: 'S-001', className: a.homeroom.name });
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: request.Response = await get('admin', `/credentials?limit=2${cursor ? `&cursor=${cursor}` : ''}`);
+      expect(page.body.data.length).toBeLessThanOrEqual(2);
+      seen.push(...page.body.data.map((row: { id: string }) => row.id));
+      cursor = page.body.meta.nextCursor;
+    } while (cursor);
+    expect(new Set(seen).size).toBe(5);
+    expect(seen).toHaveLength(5);
+
+    const budi = (await data(get('admin', '/credentials?q=budi')))[0];
+    expect(await status(post('admin', `/credentials/${budi.id}/block`))).toBe(200);
+    expect(await list('status=BLOCKED')).toEqual(['B2B2B2B2']);
+    expect(await data(get('admin', '/credentials/summary'))).toEqual({ total: 5, cards: 4, faces: 1, active: 4, blocked: 1, facesWithoutConsent: 1, studentsWithoutCard: 2 });
+    expect(await status(post('admin', `/credentials/${budi.id}/unblock`))).toBe(200);
+    // Cici has only a face reference, so she still needs a card.
+    expect(await data(get('admin', '/credentials/summary'))).toMatchObject({ active: 5, blocked: 0, studentsWithoutCard: 1 });
+
+    expect(await list('q=ayu', 'adminB')).toEqual([]);
+    expect(await list(`classId=${a.homeroom.id}`, 'adminB')).toEqual([]);
+    expect(await data(get('adminB', '/credentials/summary'))).toMatchObject({ total: 0, studentsWithoutCard: 2 });
+    expect(await status(get('admin', '/credentials?status=LOST'))).toBe(400);
+    expect(await status(get('admin', '/credentials?classId=bukan-id'))).toBe(400);
+    for (const who of ['teacher', 'student', 'guardian']) {
+      expect(await status(get(who, '/credentials?q=ayu'))).toBe(403);
+      expect(await status(get(who, '/credentials/summary'))).toBe(403);
+    }
+  });
+
+  it('makes a card number for every student itself, and replaces a lost card', async () => {
+    const shape = /^[0-9A-F]{10}$/;
+    const cardsOf = async (name: string) =>
+      (await data(get('admin', `/credentials?kind=RFID_CARD&q=${name}`))) as { id: string; identifier: string; status: string }[];
+
+    // Cici has only a face reference; the others keep the numbers typed in earlier.
+    expect(await status(post('teacher', '/credentials/issue-missing'))).toBe(403);
+    expect(await data(post('admin', '/credentials/issue-missing'))).toEqual({ issued: 1 });
+    expect(await data(post('admin', '/credentials/issue-missing'))).toEqual({ issued: 0 });
+    const [cici] = await cardsOf('cici');
+    expect(cici.identifier).toMatch(shape);
+    expect(await list('admin')).toMatchObject({ studentsWithoutCard: 0 });
+    // Issuing in one school leaves the other alone.
+    expect(await list('adminB')).toMatchObject({ total: 0, studentsWithoutCard: 2 });
+
+    const made = await post('admin', '/students', { studentNumber: 'S-050', fullName: 'Gilang' });
+    expect(made.status).toBe(201);
+    expect(made.body.data.cardNumber).toMatch(shape);
+    expect((await cardsOf('gilang')).map((row) => row.identifier)).toEqual([made.body.data.cardNumber]);
+    const tapped = await data(tap('admin', ids.reader, made.body.data.cardNumber));
+    expect(tapped).toMatchObject({ result: 'ACCEPTED', holder: { type: 'STUDENT', name: 'Gilang' } });
+
+    const imported = await post('admin', '/students/import', { rows: [{ studentNumber: 'S-051', fullName: 'Hana' }, { studentNumber: 'S-052', fullName: 'Indra' }] });
+    expect(imported.body.data).toMatchObject({ created: 2, cards: 2 });
+    const [hana] = await cardsOf('hana');
+    const [indra] = await cardsOf('indra');
+    expect(imported.body.data.students).toEqual([
+      { studentNumber: 'S-051', fullName: 'Hana', className: null, cardNumber: hana.identifier },
+      { studentNumber: 'S-052', fullName: 'Indra', className: null, cardNumber: indra.identifier },
+    ]);
+    expect(hana.identifier).toMatch(shape);
+    expect(hana.identifier).not.toBe(indra.identifier);
+
+    expect(await status(post('adminB', `/credentials/${hana.id}/replace`))).toBe(404);
+    expect(await status(post('teacher', `/credentials/${hana.id}/replace`))).toBe(403);
+    const teacherCard = (await data(get('admin', '/credentials?holder=TEACHER')))[0];
+    expect(await status(post('admin', `/credentials/${teacherCard.id}/replace`))).toBe(404);
+    const replaced = await data(post('admin', `/credentials/${hana.id}/replace`));
+    expect(replaced.identifier).toMatch(shape);
+    expect(replaced.identifier).not.toBe(hana.identifier);
+    const after = await cardsOf('hana');
+    expect(after.map((row) => [row.identifier, row.status]).sort()).toEqual([[hana.identifier, 'BLOCKED'], [replaced.identifier, 'ACTIVE']].sort());
+
+    const exported = (await data(get('admin', '/credentials/export?holder=STUDENT&kind=RFID_CARD'))) as { identifier: string }[];
+    expect(exported.map((row) => row.identifier)).toEqual(expect.arrayContaining([made.body.data.cardNumber, replaced.identifier, hana.identifier, 'A1B2C3D4']));
+    expect(exported.map((row) => row.identifier)).not.toContain('D4D4D4D4');
+    expect(await data(get('adminB', '/credentials/export'))).toEqual([]);
+    expect(await status(get('admin', '/credentials/export?limit=5'))).toBe(400);
+    expect(await status(get('teacher', '/credentials/export'))).toBe(403);
+    const audited = await db.run({ schoolId: a.schoolId }, (tx) => tx.auditLog.groupBy({ by: ['action'], where: { schoolId: a.schoolId, action: { startsWith: 'credential.' } } }));
+    expect(audited.map((row) => row.action)).toEqual(expect.arrayContaining(['credential.issue', 'credential.replace', 'credential.export']));
+
+    async function list(who: string) {
+      return data(get(who, '/credentials/summary'));
+    }
+  });
+
   it('turns an accepted tap into a daily mark and counts a double tap once', async () => {
     const unknown = await data(tap('admin', ids.reader, 'FFFFFFFF'));
     expect(unknown).toMatchObject({ result: 'UNKNOWN_CREDENTIAL', holder: null, effect: null });

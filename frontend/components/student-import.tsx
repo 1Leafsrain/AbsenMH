@@ -1,19 +1,40 @@
 'use client';
 
-// Adding many students at once from a spreadsheet saved as CSV. The server saves all rows or none.
+// Adding many students at once from the Excel template (or a CSV file). The server saves all rows or none, and gives
+// every new student a card number.
+import { Download } from 'lucide-react';
 import { type ChangeEvent, useState } from 'react';
 import { Panel } from '@/components/ui-kit';
 import { Button } from '@/components/ui/button';
-import { api, ApiError } from '@/lib/api';
-import { type StudentRow, studentRows } from '@/lib/csv';
+import { api, ApiError, useApi } from '@/lib/api';
+import { cardList, datedName, studentTemplate } from '@/lib/card-files';
+import { type StudentRow, studentRows, studentRowsOf } from '@/lib/csv';
+import type { SchoolClass } from '@/lib/types';
+import { download, excelDate, readWorkbook } from '@/lib/xlsx';
 
 const MAX_ROWS = 500;
-const template = `data:text/csv;charset=utf-8,${encodeURIComponent('nis,nama,tanggal_lahir,kelas\n')}`;
+const MAX_BYTES = 2_000_000;
+
+interface Imported {
+  created: number;
+  cards: number;
+  students: { studentNumber: string; fullName: string; className: string | null; cardNumber: string | null }[];
+}
+
+async function rowsOf(file: File): Promise<StudentRow[]> {
+  if (/\.xlsx$/i.test(file.name)) {
+    const sheet = await readWorkbook(file);
+    return studentRowsOf(sheet.rows, (serial) => excelDate(serial, sheet.date1904));
+  }
+  if (/\.xls$/i.test(file.name)) throw new Error('Format .xls lama tidak didukung. Di Excel pilih Simpan Sebagai, lalu Excel Workbook (.xlsx).');
+  return studentRows(await file.text());
+}
 
 export function StudentImport({ onImported }: { onImported: () => void }) {
+  const classes = useApi<SchoolClass[]>('/classes');
   const [rows, setRows] = useState<StudentRow[]>([]);
   const [problems, setProblems] = useState<string[]>([]);
-  const [done, setDone] = useState('');
+  const [done, setDone] = useState<Imported>();
   const [busy, setBusy] = useState(false);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -22,13 +43,13 @@ export function StudentImport({ onImported }: { onImported: () => void }) {
     // Cleared so that choosing the same file again, after correcting it, is noticed.
     setRows([]);
     setProblems([]);
-    setDone('');
+    setDone(undefined);
     if (!file) return;
     try {
-      if (file.size > 200_000) throw new Error('Berkas terlalu besar. Maksimal 500 siswa per impor.');
-      const found = studentRows(await file.text());
+      if (file.size > MAX_BYTES) throw new Error('Berkas terlalu besar. Maksimal 500 siswa per impor.');
+      const found = (await rowsOf(file)).filter((row) => row.studentNumber || row.fullName);
       if (!found.length) throw new Error('Tidak ada baris siswa di berkas ini.');
-      if (found.length > MAX_ROWS) throw new Error(`Berkas berisi ${found.length} baris. Maksimal ${MAX_ROWS} per impor.`);
+      if (found.length > MAX_ROWS) throw new Error(`Berkas berisi ${found.length} baris. Maksimal ${MAX_ROWS} per impor; bagi menjadi beberapa berkas.`);
       setRows(found);
     } catch (failure) {
       setProblems([(failure as Error).message]);
@@ -40,8 +61,8 @@ export function StudentImport({ onImported }: { onImported: () => void }) {
     setBusy(true);
     setProblems([]);
     try {
-      const { data } = await api<{ created: number }>('/students/import', { method: 'POST', body: { rows } });
-      setDone(`${data.created} siswa ditambahkan.`);
+      const { data } = await api<Imported>('/students/import', { method: 'POST', body: { rows } });
+      setDone(data);
       setRows([]);
       onImported();
     } catch (failure) {
@@ -51,17 +72,32 @@ export function StudentImport({ onImported }: { onImported: () => void }) {
     setBusy(false);
   }
 
+  function template() {
+    const active = classes.data?.filter((row) => row.academicYear.isActive) ?? [];
+    download(studentTemplate(active.map((row) => row.name)), 'template-impor-siswa.xlsx');
+  }
+
+  function newCards(result: Imported) {
+    const lines = result.students
+      .filter((student) => student.cardNumber)
+      .map((student) => ({ number: student.studentNumber, fullName: student.fullName, holder: 'Siswa' as const, className: student.className, cardNumber: student.cardNumber!, status: 'Aktif' }));
+    download(cardList(lines), datedName('kartu-siswa-baru'));
+  }
+
   return (
-    <Panel title="Impor siswa dari CSV">
+    <Panel title="Impor siswa dari Excel">
       <div className="grid gap-3 text-sm">
         <p className="text-muted-foreground">
-          Kolom: nis, nama, tanggal_lahir (opsional, 2010-12-31 atau 31/12/2010), kelas (opsional, nama kelas di tahun ajaran aktif).{' '}
-          <a href={template} download="contoh-impor-siswa.csv" className="font-semibold text-primary hover:underline">Unduh contoh</a>
+          Unduh template, isi satu siswa per baris (nis, nama, tanggal lahir, kelas), lalu pilih berkasnya di sini. Tiap siswa baru langsung mendapat nomor kartu
+          RFID. Berkas CSV dengan kolom yang sama juga diterima.
         </p>
+        <Button type="button" variant="outline" className="w-fit" onClick={template} disabled={classes.loading}>
+          <Download aria-hidden /> Unduh template Excel
+        </Button>
         <input
           type="file"
-          accept=".csv,text/csv"
-          aria-label="Berkas CSV siswa"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          aria-label="Berkas Excel atau CSV siswa"
           onChange={choose}
           className="file:mr-3 file:rounded-lg file:border file:border-input file:bg-card file:px-3 file:py-1 file:text-sm file:font-medium"
         />
@@ -83,7 +119,21 @@ export function StudentImport({ onImported }: { onImported: () => void }) {
             {problems.map((problem, index) => <li key={index}>{problem}</li>)}
           </ul>
         )}
-        {done && <p role="status" className="font-semibold text-green-700">{done}</p>}
+        {done && (
+          <div role="status" className="grid gap-2">
+            <p className="font-semibold text-green-700">
+              {done.created} siswa ditambahkan dan {done.cards} nomor kartu dibuat.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {done.cards > 0 && (
+                <Button type="button" size="sm" variant="outline" onClick={() => newCards(done)}>
+                  <Download aria-hidden /> Unduh nomor kartu siswa baru
+                </Button>
+              )}
+              <a href="/m/kartu-absensi" className="font-semibold text-primary underline underline-offset-2">Lihat di Kartu & Referensi Wajah</a>
+            </div>
+          </div>
+        )}
       </div>
     </Panel>
   );

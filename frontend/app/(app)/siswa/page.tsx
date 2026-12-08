@@ -16,6 +16,7 @@ export default function Students() {
   const admin = useSession().me.membership?.role === 'SCHOOL_ADMIN';
   const [search, setSearch] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);
+  const [added, setAdded] = useState('');
   const params = new URLSearchParams();
   if (search) params.set('q', search);
   if (cursors.length) params.set('cursor', cursors[cursors.length - 1]);
@@ -71,7 +72,9 @@ export default function Students() {
           <Form
             submit="Simpan siswa"
             onSubmit={async (values) => {
-              await api('/students', { method: 'POST', body: values });
+              setAdded('');
+              const { data: student } = await api<{ fullName: string; cardNumber: string | null }>('/students', { method: 'POST', body: values });
+              setAdded(student.cardNumber ? `${student.fullName} ditambahkan dengan nomor kartu ${student.cardNumber}.` : `${student.fullName} ditambahkan.`);
               reload();
             }}
           >
@@ -79,6 +82,8 @@ export default function Students() {
             <Field label="Nama lengkap" name="fullName" required maxLength={150} />
             <Field label="Tanggal lahir (opsional)" name="birthDate" type="date" />
           </Form>
+          <p className="mt-3 text-xs text-muted-foreground">Nomor kartu RFID dibuat otomatis untuk siswa baru.</p>
+          {added && <p role="status" className="mt-2 text-sm font-semibold text-green-700">{added}</p>}
         </Panel>
       )}
       {admin && <StudentImport onImported={reload} />}

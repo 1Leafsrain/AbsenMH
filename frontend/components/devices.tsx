@@ -1,12 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { StudentPicker } from '@/components/people-picker';
-import { ConfirmButton, Field, Form, Panel, Select, Status, TextArea } from '@/components/ui-kit';
+import { ConfirmButton, Field, Form, Panel, Select, Status } from '@/components/ui-kit';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api, useApi } from '@/lib/api';
-import type { Teacher } from '@/lib/types';
 
 export interface Device {
   id: string;
@@ -16,16 +14,6 @@ export interface Device {
   simulated: boolean;
   lastSeenAt: string | null;
   revokedAt: string | null;
-}
-interface Credential {
-  id: string;
-  kind: 'RFID_CARD' | 'FACE_REF';
-  identifier: string;
-  status: 'ACTIVE' | 'BLOCKED';
-  consentRecordedAt: string | null;
-  consentNote: string | null;
-  student: { id: string; fullName: string; studentNumber: string } | null;
-  teacher: { id: string; fullName: string; employeeNumber: string } | null;
 }
 export interface TapEvent {
   id: string;
@@ -239,122 +227,6 @@ export function Simulator({ devices, onTap }: { devices: Device[]; onTap: () => 
           <b>{resultText[outcome.result]}</b>
           {outcome.holder && <> · {outcome.holder.name} ({outcome.holder.type === 'STUDENT' ? 'siswa' : 'guru'}, {outcome.direction === 'IN' ? 'masuk' : 'pulang'})</>}
           {outcome.result === 'ACCEPTED' && <> · {effectLabel(outcome.effect)}</>}
-        </p>
-      )}
-    </Panel>
-  );
-}
-
-export function CredentialsPanel({ onChange }: { onChange: () => void }) {
-  const credentials = useApi<Credential[]>('/credentials?limit=100');
-  const teachers = useApi<Teacher[]>('/teachers');
-  const [holder, setHolder] = useState<'STUDENT' | 'TEACHER'>('STUDENT');
-  const [student, setStudent] = useState<{ id: string; fullName: string; studentNumber: string } | null>(null);
-  const [kind, setKind] = useState<'RFID_CARD' | 'FACE_REF'>('RFID_CARD');
-  const [consenting, setConsenting] = useState<string>();
-
-  const refresh = () => {
-    credentials.reload();
-    onChange();
-  };
-
-  return (
-    <Panel title="Kartu dan referensi wajah">
-      <Status loading={credentials.loading} error={credentials.error} empty={credentials.data?.length === 0 ? 'Belum ada kartu terdaftar.' : undefined} />
-      <ul className="my-3 grid gap-2 text-sm">
-        {credentials.data?.map((credential) => (
-          <li key={credential.id} className="grid gap-2 rounded-lg border p-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="min-w-40 flex-1">
-                <b>{credential.student?.fullName ?? credential.teacher?.fullName}</b>{' '}
-                <span className="text-muted-foreground">{credential.student ? `siswa ${credential.student.studentNumber}` : `guru ${credential.teacher?.employeeNumber}`}</span>
-                <br />
-                <span className="font-mono text-xs">{credential.kind === 'RFID_CARD' ? 'Kartu' : 'Wajah'} {credential.identifier}</span>
-              </span>
-              {credential.kind === 'FACE_REF' && (
-                <Badge variant={credential.consentRecordedAt ? 'default' : 'destructive'}>{credential.consentRecordedAt ? 'Persetujuan tercatat' : 'Belum ada persetujuan'}</Badge>
-              )}
-              <Badge variant={credential.status === 'ACTIVE' ? 'default' : 'destructive'}>{credential.status === 'ACTIVE' ? 'Aktif' : 'Diblokir'}</Badge>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={async () => {
-                  await api(`/credentials/${credential.id}/${credential.status === 'ACTIVE' ? 'block' : 'unblock'}`, { method: 'POST', body: {} });
-                  refresh();
-                }}
-              >
-                {credential.status === 'ACTIVE' ? 'Blokir' : 'Buka blokir'}
-              </Button>
-              {credential.kind === 'FACE_REF' &&
-                (credential.consentRecordedAt ? (
-                  <ConfirmButton
-                    label="Cabut persetujuan"
-                    yes="Ya, cabut"
-                    onConfirm={async () => {
-                      await api(`/credentials/${credential.id}/withdraw-consent`, { method: 'POST', body: {} });
-                      refresh();
-                    }}
-                  />
-                ) : (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setConsenting(consenting === credential.id ? undefined : credential.id)}>Catat persetujuan</Button>
-                ))}
-            </div>
-            {credential.consentNote && <p className="text-xs text-muted-foreground">Catatan persetujuan: {credential.consentNote}</p>}
-            {consenting === credential.id && (
-              <Form
-                submit="Simpan persetujuan"
-                onSubmit={async ({ note }) => {
-                  await api(`/credentials/${credential.id}/consent`, { method: 'POST', body: { note } });
-                  setConsenting(undefined);
-                  refresh();
-                }}
-              >
-                <TextArea label="Siapa yang menyetujui, kapan, dan lewat apa (surat atau formulir). Jangan menempel berkas atau foto di sini." name="note" required maxLength={300} rows={2} />
-              </Form>
-            )}
-          </li>
-        ))}
-      </ul>
-
-      <h3 className="mb-2 font-semibold">Daftarkan kartu atau referensi</h3>
-      <Form
-        submit="Daftarkan"
-        onSubmit={async ({ identifier, teacherId }) => {
-          if (holder === 'STUDENT' && !student) throw new Error('Pilih siswa terlebih dahulu.');
-          if (holder === 'TEACHER' && !teacherId) throw new Error('Pilih guru terlebih dahulu.');
-          await api('/credentials', { method: 'POST', body: { kind, identifier, ...(holder === 'STUDENT' ? { studentId: student!.id } : { teacherId }) } });
-          setStudent(null);
-          refresh();
-        }}
-      >
-        <Select label="Jenis" value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
-          <option value="RFID_CARD">Kartu RFID</option>
-          <option value="FACE_REF">Referensi wajah (simulasi)</option>
-        </Select>
-        <Field
-          label={kind === 'RFID_CARD' ? 'Nomor kartu (A-F, 0-9; 4-20 karakter)' : 'Referensi (huruf, angka, - dan _)'}
-          name="identifier"
-          required
-          maxLength={64}
-          autoComplete="off"
-        />
-        <Select label="Pemilik" value={holder} onChange={(event) => setHolder(event.target.value as typeof holder)}>
-          <option value="STUDENT">Siswa</option>
-          <option value="TEACHER">Guru</option>
-        </Select>
-        {holder === 'TEACHER' ? (
-          <Select label="Guru" name="teacherId" defaultValue="">
-            <option value="" disabled>Pilih guru</option>
-            {teachers.data?.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName} ({teacher.employeeNumber})</option>)}
-          </Select>
-        ) : (
-          <StudentPicker picked={student} onPick={setStudent} />
-        )}
-      </Form>
-      {kind === 'FACE_REF' && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          Yang disimpan hanya kode referensi dari terminal. Foto dan data wajah tidak pernah disimpan di sini. Referensi baru bekerja setelah persetujuan wali tercatat.
         </p>
       )}
     </Panel>

@@ -176,6 +176,7 @@ const pages = [
   page(all, 'Sakit & Izin', NotebookPen, '/m/izin'),
   page(['SCHOOL_ADMIN', 'TEACHER'], 'Absensi Guru', CalendarCheck, '/m/absensi-guru'),
   page(admin, 'Kartu & Perangkat Absensi', Nfc, '/m/perangkat'),
+  page(admin, 'Kartu & Referensi Wajah', IdCard, '/m/kartu-absensi'),
   page(admin, 'Monitor Gerbang', DoorOpen, '/m/monitor-gerbang'),
   page(all, 'Pelanggaran Siswa', ShieldAlert, '/m/pelanggaran'),
   page(admin, 'Keamanan Akun', KeyRound, '/m/keamanan-akun'),

@@ -12,7 +12,7 @@ Platform manajemen sekolah multi-tenant dengan target awal 10.000 siswa. Nama pr
 - Guru: melihat kelas dan siswa perwaliannya. Siswa: profil sendiri. Orang tua/wali: data anaknya.
 - Isolasi antar sekolah di API dan di PostgreSQL (Row Level Security), dengan tes otomatis.
 - Pengumuman dan agenda sekolah (kegiatan, rapat, ujian, hari libur): Admin Sekolah menulis, ubah, dan hapus; guru, siswa, dan orang tua membaca yang ditujukan kepada mereka. Tampil juga di dashboard.
-- Kelas dan siswa: jurusan, ubah dan hapus kelas, foto siswa, impor siswa dari CSV.
+- Kelas dan siswa: jurusan, ubah dan hapus kelas, foto siswa, impor siswa dari template Excel (atau CSV). Tiap siswa baru otomatis mendapat nomor kartu RFID, yang bisa diunduh sebagai Excel untuk dicetak atau ditulis ke kartu.
 - Pembelajaran: mata pelajaran, jadwal pelajaran dan mengajar, materi dan tugas dengan berkas, pengumpulan dan penilaian tugas, modul guru.
 - Ujian dan nilai: bank soal pilihan ganda dan esai, ujian bertoken dengan simpan otomatis, pantauan pengawas, penilaian esai, nilai ujian yang bisa disalin ke buku nilai, bobot nilai, leger, rapor siap cetak dengan kehadiran per semester (setelah admin mengisi awal semester 2), kartu ujian.
 - Absensi: dicentang manual oleh guru (harian dan per mapel), sakit/izin dengan lampiran surat dan pembatalan setelah disetujui, riwayat koreksi absensi untuk staf, rekap dengan cetak dan CSV, lembar absen bulanan, kabar ke wali lewat tautan WhatsApp.

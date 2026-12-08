@@ -8,6 +8,7 @@ import { schoolNow } from '../common/school-time.js';
 import { Db } from '../database/db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { claimFile, releaseFiles } from '../files/files.js';
+import { issueStudentCards } from '../modules/cards.js';
 import type { CreateGuardian, CreateStudent, ImportStudents, ListStudents, UpdateStudent } from './students.schemas.js';
 
 const activeClass = {
@@ -107,7 +108,10 @@ export class StudentsService {
         select: summary,
       });
       await audit(tx, { ...actor(auth), action: 'student.create', targetType: 'student', targetId: student.id });
-      return toStudent(student);
+      // Every new student gets a card number at once; the school prints or writes it onto the card.
+      const cards = await issueStudentCards(tx, { schoolId: scope.schoolId, studentIds: [student.id], userId: auth.userId });
+      await audit(tx, { ...actor(auth), action: 'credential.issue', targetType: 'student', targetId: student.id });
+      return { ...toStudent(student), cardNumber: cards.get(student.id) ?? null };
     });
   }
 
@@ -190,7 +194,19 @@ export class StudentsService {
           .map((row) => ({ schoolId, classId: row.classId!, studentId: idByNumber.get(row.studentNumber)!, startDate: today })),
       });
       await audit(tx, { ...actor(auth), action: 'student.import', targetType: 'school', targetId: schoolId });
-      return { created: created.length };
+      const cards = await issueStudentCards(tx, { schoolId, studentIds: created.map((row) => row.id), userId: auth.userId });
+      await audit(tx, { ...actor(auth), action: 'credential.issue', targetType: 'school', targetId: schoolId });
+      return {
+        created: created.length,
+        cards: cards.size,
+        // For printing or writing the new cards straight away.
+        students: ready.map((row) => ({
+          studentNumber: row.studentNumber,
+          fullName: row.fullName,
+          className: row.className && row.classId ? row.className : null,
+          cardNumber: cards.get(idByNumber.get(row.studentNumber)!) ?? null,
+        })),
+      };
     });
   }
 

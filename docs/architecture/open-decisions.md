@@ -11,7 +11,7 @@ ADR berstatus **Proposed** sudah diterapkan di kode tetapi belum disetujui tim. 
 | 5 | Autentikasi dan sesi | Proposed: [ADR 0004](decisions/0004-sessions-and-passwords.md). Akun lintas sekolah terbuka. MFA dan reset kata sandi: lihat #17 |
 | 6 | Hosting frontend, API, worker | Terbuka. Anggaran dan lokasi data |
 | 7 | Package manager dan layout monorepo | Proposed: [ADR 0006](decisions/0006-workspace-and-tooling.md) |
-| 8 | Perangkat RFID | Terbuka. Uji sampel dulu (skill `rfid-integration`). Jalur ketukan sudah ada dan diuji dengan simulasi: [ADR 0011](decisions/0011-security-devices-conduct.md). Layar gerbang menerima pembaca USB mode keyboard: [ADR 0012](decisions/0012-gate-attendance-and-guardian-outbox.md) |
+| 8 | Perangkat RFID | Terbuka. Uji sampel dulu (skill `rfid-integration`). Jalur ketukan sudah ada dan diuji dengan simulasi: [ADR 0011](decisions/0011-security-devices-conduct.md). Layar gerbang menerima pembaca USB mode keyboard: [ADR 0012](decisions/0012-gate-attendance-and-guardian-outbox.md). **Nomor kartu siswa kini dibuat aplikasi** (10 karakter heksadesimal), jadi kartu yang dibeli harus bisa ditulisi nomor itu (atau dicetak dan ditulis oleh vendor), dan pembaca harus mengirim nomor tersebut, bukan UID pabrik. Bila kartu yang dipilih hanya punya UID pabrik, siswa didaftarkan manual |
 | 9 | Kontrak API | Proposed: [ADR 0005](decisions/0005-api-contract.md) |
 | 10 | Pertanyaan klien C-01 sampai C-08 | Terbuka: [kebutuhan](../requirements/README.md) |
 | 11 | Batas awal modul sekolah (ujian, keuangan, berkas, WhatsApp, pemilihan, konseling) | Proposed: [ADR 0007](decisions/0007-school-modules-scope.md) |

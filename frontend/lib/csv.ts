@@ -49,16 +49,29 @@ const columns: Record<keyof StudentRow, string[]> = {
 const isoDate = (value: string) => value.replace(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`);
 
 export function studentRows(source: string): StudentRow[] {
-  const [header = [], ...lines] = parseCsv(source);
-  const names = header.map((name) => name.toLowerCase());
+  return studentRowsOf(parseCsv(source));
+}
+
+/**
+ * Students from a table whose first row names the columns, from a CSV file or an Excel sheet.
+ * `dateOf` turns a date Excel stored as a day number into 2010-12-31.
+ */
+export function studentRowsOf(table: string[][], dateOf?: (serial: number) => string): StudentRow[] {
+  const [header = [], ...lines] = table;
+  const names = header.map((name) => name.trim().toLowerCase());
   const at = Object.fromEntries(
     Object.entries(columns).map(([key, accepted]) => [key, names.findIndex((name) => accepted.includes(name))]),
   ) as Record<keyof StudentRow, number>;
   if (at.studentNumber < 0 || at.fullName < 0) throw new Error('Baris pertama harus memuat kolom "nis" dan "nama".');
+  const birthDate = (value: string | undefined) => {
+    if (!value) return undefined;
+    if (dateOf && /^\d+(\.\d+)?$/.test(value)) return dateOf(Number(value));
+    return isoDate(value);
+  };
   return lines.map((cells) => ({
     studentNumber: cells[at.studentNumber] ?? '',
     fullName: cells[at.fullName] ?? '',
-    birthDate: cells[at.birthDate] ? isoDate(cells[at.birthDate]) : undefined,
+    birthDate: birthDate(cells[at.birthDate]),
     className: cells[at.className] || undefined,
   }));
 }

@@ -9,7 +9,9 @@ import { Page } from '../common/http.js';
 import { schoolNow } from '../common/school-time.js';
 import { id, text } from '../common/schemas.js';
 import { Db, type Tx } from '../database/db.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { hashDeviceToken, newDeviceToken, normalizeIdentifier, processTap, schoolOfToken, type TapOutcome } from './access.js';
+import { issueStudentCards } from './cards.js';
 import { ADMIN } from './scopes.js';
 
 /** The school a device token names, or 401. The token itself is checked against the stored hash inside that school. */
@@ -76,7 +78,61 @@ const credentialsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   studentId: id.optional(),
   teacherId: id.optional(),
+  /** Part of a name, student or employee number, or card number. */
+  q: z.string().trim().min(1).max(100).optional(),
+  kind: z.enum(['RFID_CARD', 'FACE_REF']).optional(),
+  status: z.enum(['ACTIVE', 'BLOCKED']).optional(),
+  holder: z.enum(['STUDENT', 'TEACHER']).optional(),
+  /** Students placed in this class now. */
+  classId: id.optional(),
 });
+
+function credentialsWhere(schoolId: string, query: z.infer<typeof credentialsQuery>): Prisma.AccessCredentialWhereInput {
+  const like = (value: string) => ({ contains: value, mode: 'insensitive' as const });
+  return {
+    AND: [
+      { schoolId },
+      query.studentId ? { studentId: query.studentId } : {},
+      query.teacherId ? { teacherId: query.teacherId } : {},
+      query.kind ? { kind: query.kind } : {},
+      query.status ? { status: query.status } : {},
+      query.holder === 'STUDENT' ? { studentId: { not: null } } : query.holder === 'TEACHER' ? { teacherId: { not: null } } : {},
+      query.classId ? { student: { is: { classes: { some: { classId: query.classId, endDate: null } } } } } : {},
+      query.q
+        ? {
+            OR: [
+              { identifier: like(query.q) },
+              { student: { is: { OR: [{ fullName: like(query.q) }, { studentNumber: like(query.q) }] } } },
+              { teacher: { is: { OR: [{ fullName: like(query.q) }, { employeeNumber: like(query.q) }] } } },
+            ],
+          }
+        : {},
+    ],
+  };
+}
+
+/** Most cards one download holds. */
+const EXPORT_LIMIT = 10_000;
+const exportQuery = credentialsQuery.omit({ cursor: true, limit: true });
+
+const credentialView = {
+  id: true, kind: true, identifier: true, status: true, consentRecordedAt: true, consentNote: true, createdAt: true,
+  student: {
+    select: {
+      id: true, fullName: true, studentNumber: true,
+      classes: { where: { endDate: null }, select: { schoolClass: { select: { name: true } } }, orderBy: { startDate: 'desc' }, take: 1 },
+    },
+  },
+  teacher: { select: { id: true, fullName: true, employeeNumber: true } },
+} satisfies Prisma.AccessCredentialSelect;
+
+/** Response allowlist; a student carries the class they are placed in now. */
+function toCredential({ student, ...row }: Prisma.AccessCredentialGetPayload<{ select: typeof credentialView }>) {
+  return {
+    ...row,
+    student: student && { id: student.id, fullName: student.fullName, studentNumber: student.studentNumber, className: student.classes[0]?.schoolClass.name ?? null },
+  };
+}
 
 const deviceView = {
   id: true, name: true, kind: true, location: true, simulated: true, lastSeenAt: true, revokedAt: true, createdAt: true,
@@ -226,18 +282,92 @@ export class CredentialsController {
     const scope = tenant(auth);
     return this.db.run(scope, async (tx) => {
       const rows = await tx.accessCredential.findMany({
-        where: { schoolId: scope.schoolId, ...(query.studentId ? { studentId: query.studentId } : {}), ...(query.teacherId ? { teacherId: query.teacherId } : {}) },
-        select: {
-          id: true, kind: true, identifier: true, status: true, consentRecordedAt: true, consentNote: true, createdAt: true,
-          student: { select: { id: true, fullName: true, studentNumber: true } },
-          teacher: { select: { id: true, fullName: true, employeeNumber: true } },
-        },
+        where: credentialsWhere(scope.schoolId, query),
+        select: credentialView,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         take: query.limit + 1,
         ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       });
-      const items = rows.slice(0, query.limit);
+      const items = rows.slice(0, query.limit).map(toCredential);
       return new Page(items, rows.length > query.limit ? items[items.length - 1].id : null);
+    });
+  }
+
+  /** Counts for the top of the card list, and how many active students still have no card. */
+  @Roles(...ADMIN)
+  @Get('summary')
+  summary(@Auth() auth: AuthContext) {
+    const scope = tenant(auth);
+    return this.db.run(scope, async (tx) => {
+      const groups = await tx.accessCredential.groupBy({ by: ['kind', 'status'], where: { schoolId: scope.schoolId }, _count: { _all: true } });
+      const count = (kind?: string, status?: string) =>
+        groups.filter((group) => (!kind || group.kind === kind) && (!status || group.status === status)).reduce((sum, group) => sum + group._count._all, 0);
+      const facesWithoutConsent = await tx.accessCredential.count({ where: { schoolId: scope.schoolId, kind: 'FACE_REF', consentRecordedAt: null } });
+      const studentsWithoutCard = await tx.student.count({
+        where: { schoolId: scope.schoolId, status: 'ACTIVE', credentials: { none: { kind: 'RFID_CARD', status: 'ACTIVE' } } },
+      });
+      return {
+        total: count(),
+        cards: count('RFID_CARD'),
+        faces: count('FACE_REF'),
+        active: count(undefined, 'ACTIVE'),
+        blocked: count(undefined, 'BLOCKED'),
+        facesWithoutConsent,
+        studentsWithoutCard,
+      };
+    });
+  }
+
+  /** Every card that matches the filters at once, for printing or writing the cards. Personal data, so it is audited. */
+  @Roles(...ADMIN)
+  @Get('export')
+  export(@Auth() auth: AuthContext, @Query({ schema: exportQuery }) query: z.infer<typeof exportQuery>) {
+    const scope = tenant(auth);
+    return this.db.run(scope, async (tx) => {
+      const where = credentialsWhere(scope.schoolId, { ...query, limit: EXPORT_LIMIT });
+      const total = await tx.accessCredential.count({ where });
+      if (total > EXPORT_LIMIT) {
+        throw new BadRequestException(`Ada ${total} kartu yang cocok. Persempit dengan filter kelas atau pemilik; satu unduhan memuat paling banyak ${EXPORT_LIMIT}.`);
+      }
+      const rows = await tx.accessCredential.findMany({ where, select: credentialView, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] });
+      await audit(tx, { ...actor(auth), action: 'credential.export', targetType: 'school', targetId: scope.schoolId });
+      return rows.map(toCredential);
+    });
+  }
+
+  /** A card number for every active student who has no active card yet, for example after importing a new intake. */
+  @Roles(...ADMIN)
+  @Post('issue-missing')
+  @HttpCode(200)
+  issueMissing(@Auth() auth: AuthContext) {
+    const scope = tenant(auth);
+    return this.db.run(scope, async (tx) => {
+      const students = await tx.student.findMany({
+        where: { schoolId: scope.schoolId, status: 'ACTIVE', credentials: { none: { kind: 'RFID_CARD', status: 'ACTIVE' } } },
+        select: { id: true },
+      });
+      const issued = await issueStudentCards(tx, { schoolId: scope.schoolId, studentIds: students.map((row) => row.id), userId: auth.userId });
+      if (issued.size) await audit(tx, { ...actor(auth), action: 'credential.issue', targetType: 'school', targetId: scope.schoolId });
+      return { issued: issued.size };
+    });
+  }
+
+  /** A lost or broken student card: the old number stops working and the student gets a new one. */
+  @Roles(...ADMIN)
+  @Post(':id/replace')
+  @HttpCode(200)
+  replace(@Auth() auth: AuthContext, @Param('id', { schema: id }) credentialId: string) {
+    const scope = tenant(auth);
+    return this.db.run(scope, async (tx) => {
+      const card = await tx.accessCredential.findFirst({
+        where: { schoolId: scope.schoolId, id: credentialId, kind: 'RFID_CARD', studentId: { not: null } },
+        select: { id: true, studentId: true },
+      });
+      if (!card) throw new NotFoundException('Kartu siswa tidak ditemukan.');
+      await tx.accessCredential.updateMany({ where: { schoolId: scope.schoolId, id: card.id }, data: { status: 'BLOCKED' } });
+      const issued = await issueStudentCards(tx, { schoolId: scope.schoolId, studentIds: [card.studentId!], userId: auth.userId });
+      await audit(tx, { ...actor(auth), action: 'credential.replace', targetType: 'credential', targetId: card.id });
+      return { identifier: issued.get(card.studentId!) ?? null };
     });
   }
 
