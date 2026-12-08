@@ -168,7 +168,7 @@ const groups: { title: string; pages: ReturnType<typeof page>[] }[] = [
       page(['SCHOOL_ADMIN', 'TEACHER'], 'Absensi Guru', CalendarCheck, '/m/absensi-guru'),
       page(admin, 'Monitor Gerbang', DoorOpen, '/m/monitor-gerbang'),
       page(admin, 'Kartu & Perangkat Absensi', Nfc, '/m/perangkat'),
-      page(admin, 'Kartu & Referensi Wajah', IdCard, '/m/kartu-absensi'),
+      page(admin, 'Kartu Absensi', IdCard, '/m/kartu-absensi'),
       page(staff, 'Rekap Absen', ClipboardList, '/m/rekap-absen'),
       page(staff, 'Cetak Absen', Printer, '/m/cetak-absen'),
       page(staff, 'WhatsApp Wali', MessageCircle, '/m/whatsapp-wali'),

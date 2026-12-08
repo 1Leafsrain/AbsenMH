@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Tx } from '../database/db.js';
 import type { AttendanceSource, AttendanceStatus, DeviceKind, TapDirection, TapResult } from '../generated/prisma/client.js';
-import { localDay, localTime, minutesOf } from '../common/school-time.js';
+import { isSchoolDay, localDay, localTime, minutesOf } from '../common/school-time.js';
 import { queueGuardianMessages } from './guardian-messages.js';
 
 /** The same card tapped twice within this time counts once. */
@@ -42,6 +42,7 @@ export interface TapSettings {
   lateAfterMinutes: number;
   departureStart: string | null;
   dismissalTime: string | null;
+  schoolDays: number[];
 }
 
 /** What the screen at the gate shows. Only what may be seen by whoever stands there: no student number, no phone. */
@@ -95,7 +96,7 @@ export function tapDirection(settings: Pick<TapSettings, 'departureStart'> | nul
 const tapSettings = (tx: Tx, schoolId: string): Promise<TapSettings | null> =>
   tx.schoolSetting.findUnique({
     where: { schoolId },
-    select: { attendanceStart: true, lateAfterMinutes: true, departureStart: true, dismissalTime: true },
+    select: { attendanceStart: true, lateAfterMinutes: true, departureStart: true, dismissalTime: true, schoolDays: true },
   });
 
 async function present(tx: Tx, schoolId: string, device: Device, input: TapInput, now: Date) {
@@ -274,8 +275,8 @@ async function apply(
 
   if (!holder.studentId) return 'NO_HOLDER';
   if (direction === 'OUT') return leave(tx, schoolId, device, holder.studentId, date, occurredAt, timezone, settings);
-  const weekday = date.getUTCDay();
-  if (weekday === 0 || weekday === 6) return 'WEEKEND';
+  // Days the school chose as off record no arrival. Old log rows may still say WEEKEND, the name this had before.
+  if (!isSchoolDay(settings?.schoolDays, date)) return 'NOT_SCHOOL_DAY';
   const enrolment = await tx.classStudent.findFirst({
     where: { schoolId, studentId: holder.studentId, endDate: null },
     select: { classId: true, schoolClass: { select: { academicYear: { select: { startDate: true, endDate: true } } } } },

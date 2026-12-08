@@ -283,3 +283,46 @@ describe('the live screen', () => {
     expect(own).not.toContain('Tiba di sekolah: Gita');
   });
 });
+
+describe('school days', () => {
+  const weekdayOf = (date: string) => new Date(date).getUTCDay() || 7;
+  const joko = () => a.students[3];
+
+  it('are Monday to Friday until the school chooses, which only an administrator does', async () => {
+    for (const who of ['admin', 'teacher', 'student', 'guardian', 'adminB']) {
+      expect(await data(get(who, '/settings/school-days'))).toEqual({ schoolDays: [1, 2, 3, 4, 5] });
+    }
+    for (const schoolDays of [[], [0], [8], [1, 1], [1.5], ['senin']]) {
+      expect(await status(put('admin', '/settings/school-days', { schoolDays }))).toBe(400);
+    }
+    for (const who of ['teacher', 'student', 'guardian']) expect(await status(put(who, '/settings/school-days', { schoolDays: [1, 2, 3, 4, 5, 6] }))).toBe(403);
+    expect(await data(put('admin', '/settings/school-days', { schoolDays: [6, 1, 2, 3, 4, 5] }))).toEqual({ schoolDays: [1, 2, 3, 4, 5, 6] });
+    expect(await data(get('student', '/settings/school-days'))).toEqual({ schoolDays: [1, 2, 3, 4, 5, 6] });
+    // Another school keeps its own.
+    expect(await data(get('adminB', '/settings/school-days'))).toEqual({ schoolDays: [1, 2, 3, 4, 5] });
+  });
+
+  it('decide whether a tap at the gate records an arrival, and what the live screen says about today', async () => {
+    expect(await status(post('admin', '/credentials', { kind: 'RFID_CARD', identifier: 'A0A0A004', studentId: joko().id }))).toBe(201);
+    const marks = () => db.run({ schoolId: a.schoolId }, (tx) => tx.attendanceMark.count({ where: { studentId: joko().id, date: new Date(DAY), subjectId: null } }));
+    const allBut = (weekday: number) => [1, 2, 3, 4, 5, 6, 7].filter((value) => value !== weekday);
+
+    expect(await status(put('admin', '/settings/school-days', { schoolDays: allBut(weekdayOf(DAY)) }))).toBe(200);
+    expect(await tap('A0A0A004', '07:05')).toMatchObject({ result: 'ACCEPTED', effect: 'NOT_SCHOOL_DAY' });
+    expect(await marks()).toBe(0);
+
+    // The same weekday made a school day, for instance a school that also has lessons on Saturday.
+    expect(await status(put('admin', '/settings/school-days', { schoolDays: [1, 2, 3, 4, 5, 6, 7] }))).toBe(200);
+    expect(await tap('A0A0A004', '07:10')).toMatchObject({ result: 'ACCEPTED', effect: 'PRESENT' });
+    expect(await marks()).toBe(1);
+
+    const today = schoolDay();
+    expect(await status(put('admin', '/settings/school-days', { schoolDays: allBut(weekdayOf(today)) }))).toBe(200);
+    expect(await data(get('admin', '/gate/live'))).toMatchObject({ schoolDay: false, settings: { schoolDays: allBut(weekdayOf(today)) } });
+    expect(await status(put('admin', '/settings/school-days', { schoolDays: [weekdayOf(today)] }))).toBe(200);
+    expect((await data(get('admin', '/gate/live'))).schoolDay).toBe(true);
+    expect(await status(put('admin', '/settings/school-days', { schoolDays: [1, 2, 3, 4, 5] }))).toBe(200);
+    const audited = await db.run({ schoolId: a.schoolId }, (tx) => tx.auditLog.count({ where: { schoolId: a.schoolId, action: 'settings.school_days' } }));
+    expect(audited).toBe(6); // one save in the test above, five here
+  });
+});

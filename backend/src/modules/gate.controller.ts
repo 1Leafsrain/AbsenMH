@@ -4,7 +4,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Auth, type AuthContext, Roles, tenant } from '../auth/context.js';
 import { Page } from '../common/http.js';
-import { day, instantAt, localTime, schoolNow } from '../common/school-time.js';
+import { day, DEFAULT_SCHOOL_DAYS, instantAt, isSchoolDay, localTime, schoolNow } from '../common/school-time.js';
 import { date as isoDate, id } from '../common/schemas.js';
 import { Db } from '../database/db.js';
 import { ADMIN } from './scopes.js';
@@ -37,7 +37,7 @@ export class GateController {
       const date = day(today);
       const settings = await tx.schoolSetting.findUnique({
         where: { schoolId },
-        select: { attendanceStart: true, lateAfterMinutes: true, departureStart: true, dismissalTime: true },
+        select: { attendanceStart: true, lateAfterMinutes: true, departureStart: true, dismissalTime: true, schoolDays: true },
       });
       const daily = { schoolId, date: today, subjectId: null };
 
@@ -73,7 +73,10 @@ export class GateController {
       return {
         date,
         time,
+        /** Off days record no arrivals, so "not yet recorded" means nothing on them. */
+        schoolDay: isSchoolDay(settings?.schoolDays, today),
         settings: {
+          schoolDays: settings?.schoolDays ?? DEFAULT_SCHOOL_DAYS,
           attendanceStart: settings?.attendanceStart ?? null,
           lateAfterMinutes: settings?.lateAfterMinutes ?? 15,
           departureStart: settings?.departureStart ?? null,

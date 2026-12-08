@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { audit } from '../audit/audit.js';
 import { actor, Auth, type AuthContext, Roles, tenant } from '../auth/context.js';
 import { text } from '../common/schemas.js';
+import { DEFAULT_SCHOOL_DAYS } from '../common/school-time.js';
 import { Db } from '../database/db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { gradingRules } from './grading.js';
@@ -49,6 +50,12 @@ const attendanceSchema = z
     message: 'Absen pulang harus sudah dibuka paling lambat pada jam pulang.',
   });
 const checkInSchema = z.strictObject({ studentCheckIn: z.boolean() });
+const schoolDaysSchema = z.strictObject({
+  schoolDays: z
+    .array(z.number().int().min(1).max(7))
+    .min(1, 'Pilih paling sedikit satu hari sekolah.')
+    .refine((days) => new Set(days).size === days.length, 'Hari sekolah tidak boleh dipilih dua kali.'),
+});
 const admissionSchema = z.strictObject({ ppdbOpen: z.boolean(), ppdbNote: text(1000).optional() });
 const paymentSchema = z.strictObject({ paymentInfo: text(1000).optional() });
 
@@ -132,6 +139,24 @@ export class SettingsController {
   @Put('check-in')
   saveCheckIn(@Auth() auth: AuthContext, @Body({ schema: checkInSchema }) body: z.infer<typeof checkInSchema>) {
     return this.save(auth, 'settings.check_in', { studentCheckIn: body.studentCheckIn });
+  }
+
+  /** The days of the week with school (1 = Monday ... 7 = Sunday). Not sensitive: everyone in the school may read it. */
+  @Roles(...EVERYONE)
+  @Get('school-days')
+  schoolDays(@Auth() auth: AuthContext) {
+    const { schoolId } = tenant(auth);
+    return this.db.run(tenant(auth), async (tx) => {
+      const settings = await tx.schoolSetting.findUnique({ where: { schoolId }, select: { schoolDays: true } });
+      return { schoolDays: settings?.schoolDays ?? DEFAULT_SCHOOL_DAYS };
+    });
+  }
+
+  /** For now the administrator chooses; later the curriculum or student affairs staff will. */
+  @Roles(...ADMIN)
+  @Put('school-days')
+  saveSchoolDays(@Auth() auth: AuthContext, @Body({ schema: schoolDaysSchema }) body: z.infer<typeof schoolDaysSchema>) {
+    return this.save(auth, 'settings.school_days', { schoolDays: [...body.schoolDays].sort((a, b) => a - b) });
   }
 
   @Roles(...ADMIN)

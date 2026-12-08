@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, useApi } from '@/lib/api';
+import { FACE_ID } from '@/lib/features';
 import { cardList, datedName } from '@/lib/card-files';
 import type { SchoolClass, Teacher } from '@/lib/types';
 import { download } from '@/lib/xlsx';
@@ -51,9 +52,9 @@ export function SummaryLine({ summary }: { summary: CredentialSummary }) {
     <p className="flex flex-wrap gap-2 text-sm">
       <Badge variant="secondary">Total {summary.total}</Badge>
       <Badge variant="secondary">Kartu RFID {summary.cards}</Badge>
-      {summary.faces > 0 && <Badge variant="secondary">Referensi wajah {summary.faces}</Badge>}
+      {FACE_ID && summary.faces > 0 && <Badge variant="secondary">Referensi wajah {summary.faces}</Badge>}
       <Badge variant={summary.blocked ? 'destructive' : 'outline'}>Diblokir {summary.blocked}</Badge>
-      {summary.facesWithoutConsent > 0 && <Badge variant="destructive">Wajah tanpa persetujuan {summary.facesWithoutConsent}</Badge>}
+      {FACE_ID && summary.facesWithoutConsent > 0 && <Badge variant="destructive">Wajah tanpa persetujuan {summary.facesWithoutConsent}</Badge>}
       <Badge variant={summary.studentsWithoutCard ? 'destructive' : 'outline'}>Siswa aktif tanpa kartu aktif {summary.studentsWithoutCard}</Badge>
     </p>
   );
@@ -146,7 +147,7 @@ export function CredentialsTable({ version, onChange }: { version: number; onCha
         <Select label="Jenis" value={kind} onChange={(event) => setKind(event.target.value)}>
           <option value="">Semua</option>
           <option value="RFID_CARD">Kartu RFID</option>
-          <option value="FACE_REF">Referensi wajah</option>
+          {FACE_ID && <option value="FACE_REF">Referensi wajah</option>}
         </Select>
         <Select label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="">Semua</option>
@@ -310,7 +311,7 @@ export function RegisterCredential({ onDone }: { onDone: (message: string) => vo
   return (
     <Panel title="Daftarkan manual">
       <p className="mb-3 text-sm text-muted-foreground">
-        Nomor kartu siswa dibuat otomatis. Formulir ini untuk kartu guru, referensi wajah, atau kartu siswa yang nomornya sudah tercetak dari pabrik.
+        Nomor kartu siswa dibuat otomatis. Formulir ini untuk kartu guru{FACE_ID ? ', referensi wajah,' : ''} atau kartu siswa yang nomornya sudah tercetak dari pabrik.
       </p>
       <Form
         submit="Daftarkan"
@@ -328,7 +329,7 @@ export function RegisterCredential({ onDone }: { onDone: (message: string) => vo
       >
         <Select label="Jenis" value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
           <option value="RFID_CARD">Kartu RFID</option>
-          <option value="FACE_REF">Referensi wajah (simulasi)</option>
+          {FACE_ID && <option value="FACE_REF">Referensi wajah (simulasi)</option>}
         </Select>
         <Field
           label={kind === 'RFID_CARD' ? 'Nomor kartu (A-F, 0-9; 4-20 karakter)' : 'Referensi (huruf, angka, - dan _)'}

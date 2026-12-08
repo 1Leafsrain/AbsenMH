@@ -130,7 +130,7 @@ export function StudentImport({ onImported }: { onImported: () => void }) {
                   <Download aria-hidden /> Unduh nomor kartu siswa baru
                 </Button>
               )}
-              <a href="/m/kartu-absensi" className="font-semibold text-primary underline underline-offset-2">Lihat di Kartu & Referensi Wajah</a>
+              <a href="/m/kartu-absensi" className="font-semibold text-primary underline underline-offset-2">Lihat di Kartu Absensi</a>
             </div>
           </div>
         )}

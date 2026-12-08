@@ -164,7 +164,7 @@ describe('checking in', () => {
 
     const tapped = await tap();
     if (WEEKEND) {
-      expect(tapped.effect).toBe('WEEKEND');
+      expect(tapped.effect).toBe('NOT_SCHOOL_DAY');
       expect(await status(daily('PRESENT'))).toBe(200);
     } else {
       expect(['PRESENT', 'LATE']).toContain(tapped.effect);

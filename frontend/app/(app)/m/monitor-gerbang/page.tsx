@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useSession } from '@/components/app-shell';
 import { effectLabel, resultText } from '@/components/devices';
 import { dotted, type GateLive, type GateTap, longDate, useGateLive } from '@/components/gate-live';
+import { dayNames } from '@/components/school-days';
 import { PageTitle, Panel, Status } from '@/components/ui-kit';
 import { Badge } from '@/components/ui/badge';
 import { statusText } from '@/lib/attendance';
@@ -56,6 +57,11 @@ export default function GateMonitor() {
             <p className="font-semibold">
               {longDate(live.date)} · pukul {dotted(live.time)}
             </p>
+            {!live.schoolDay && (
+              <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+                Hari ini bukan hari sekolah (hari sekolah: {dayNames(times.schoolDays)}), jadi ketukan siswa tidak mencatat absen masuk dan angka &quot;Belum tercatat&quot; bisa diabaikan.
+              </p>
+            )}
             <p className="text-muted-foreground">
               Jam masuk {times.attendanceStart ? `${dotted(times.attendanceStart)} (toleransi ${times.lateAfterMinutes} menit)` : 'belum diatur'} · absen pulang dibuka{' '}
               {times.departureStart ? dotted(times.departureStart) : 'belum diatur'} · jam pulang {times.dismissalTime ? dotted(times.dismissalTime) : 'belum diatur'} ·{' '}

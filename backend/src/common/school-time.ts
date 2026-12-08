@@ -29,3 +29,12 @@ export function instantAt(date: string, clock: string, timezone: string): Date {
   const shown = new Date(`${localDay(guess, timezone)}T${localTime(guess, timezone)}:00Z`);
   return new Date(guess.getTime() - (shown.getTime() - guess.getTime()));
 }
+
+/** Monday to Friday: the school days of a school that has not chosen its own. */
+export const DEFAULT_SCHOOL_DAYS = [1, 2, 3, 4, 5];
+
+/** 1 = Monday ... 7 = Sunday, as lessons and school days store it. Takes a calendar date (midnight UTC). */
+export const isoWeekday = (date: Date) => date.getUTCDay() || 7;
+
+/** Whether the school holds lessons on this calendar date's day of the week. */
+export const isSchoolDay = (schoolDays: number[] | null | undefined, date: Date) => (schoolDays ?? DEFAULT_SCHOOL_DAYS).includes(isoWeekday(date));

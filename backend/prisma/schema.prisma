@@ -635,6 +635,8 @@ model SchoolSetting {
   dismissalTime    String? @map("dismissal_time")
   /// Students may mark themselves present for the lesson that is running. Off when phones are not allowed in class.
   studentCheckIn   Boolean @default(false) @map("student_check_in")
+  /// Days of the week with school, 1 = Monday ... 7 = Sunday. The gate records no arrival on other days.
+  schoolDays       Int[]   @default([1, 2, 3, 4, 5]) @map("school_days") @db.SmallInt
 
   school School @relation(fields: [schoolId], references: [id])
 

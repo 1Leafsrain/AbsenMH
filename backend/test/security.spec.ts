@@ -391,7 +391,7 @@ describe('cards, face references and taps (simulated devices)', () => {
 
     const first = await data(tap('admin', ids.reader, 'a1b2c3d4'));
     expect(first).toMatchObject({ result: 'ACCEPTED', direction: 'IN', holder: { type: 'STUDENT', name: 'Ayu' } });
-    expect(first.effect).toBe(weekend ? 'WEEKEND' : 'PRESENT');
+    expect(first.effect).toBe(weekend ? 'NOT_SCHOOL_DAY' : 'PRESENT');
     const marks = () => db.run({ schoolId: a.schoolId }, (tx) => tx.attendanceMark.findMany({ where: { studentId: student(0).id } }));
     if (weekend) expect(await marks()).toHaveLength(0);
     else expect(await marks()).toMatchObject([{ status: 'PRESENT', source: 'RFID', arrivedAt: expect.any(Date) }]);
@@ -418,7 +418,7 @@ describe('cards, face references and taps (simulated devices)', () => {
     expect(await status(put('admin', '/settings/attendance', { attendanceStart: '25:00', lateAfterMinutes: 0 }))).toBe(400);
     expect(await status(put('admin', '/settings/attendance', { attendanceStart: '00:00', lateAfterMinutes: 0 }))).toBe(200);
     const late = await data(tap('admin', ids.reader, 'C3C3C3C3'));
-    expect(late.effect).toBe(weekend ? 'WEEKEND' : 'LATE');
+    expect(late.effect).toBe(weekend ? 'NOT_SCHOOL_DAY' : 'LATE');
     expect(await status(put('admin', '/settings/attendance', { lateAfterMinutes: 15 }))).toBe(200);
     expect(await data(get('admin', '/settings/attendance'))).toEqual({ attendanceStart: null, lateAfterMinutes: 15, departureStart: null, dismissalTime: null });
   });

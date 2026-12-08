@@ -138,8 +138,9 @@ function shownOf(outcome: Outcome): Shown {
       return { ...base, tone: 'bad', title: 'Belum absen masuk', detail: 'Pulang tidak dicatat karena hari ini belum ada absen masuk. Lapor ke petugas piket.' };
     case 'STAFF_CHECK_OUT_ONLY':
       return { ...base, tone: 'warn', title: 'Hati-hati di jalan', detail: 'Jam pulang tercatat, tetapi hari ini belum ada absen masuk.' };
+    case 'NOT_SCHOOL_DAY':
     case 'WEEKEND':
-      return { ...base, tone: 'info', title: 'Hari libur', detail: 'Absensi tidak dicatat pada akhir pekan.' };
+      return { ...base, tone: 'info', title: 'Bukan hari sekolah', detail: 'Absen masuk tidak dicatat hari ini.' };
     case 'NO_CLASS':
       return { ...base, tone: 'warn', title: 'Belum punya kelas', detail: 'Absensi tidak dicatat. Lapor ke tata usaha.' };
     case 'OUT_OF_YEAR':

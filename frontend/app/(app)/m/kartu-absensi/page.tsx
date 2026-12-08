@@ -45,7 +45,7 @@ function CardsPage() {
   return (
     <>
       <PageTitle
-        title="Kartu & Referensi Wajah"
+        title="Kartu Absensi"
         description="Nomor kartu RFID siswa dibuat otomatis saat siswa ditambahkan atau diimpor dari Excel. Daftar diambil per halaman dari server, jadi tetap cepat walau kartunya ribuan."
       />
       <div className="flex flex-wrap items-center gap-2">

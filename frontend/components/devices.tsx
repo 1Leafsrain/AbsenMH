@@ -5,6 +5,7 @@ import { ConfirmButton, Field, Form, Panel, Select, Status } from '@/components/
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api, useApi } from '@/lib/api';
+import { FACE_ID } from '@/lib/features';
 
 export interface Device {
   id: string;
@@ -46,6 +47,7 @@ const effectText: Record<string, string> = {
   LATE: 'Tercatat terlambat',
   KEPT_MANUAL: 'Tidak diubah: sudah diisi guru',
   ALREADY_MARKED: 'Sudah tercatat sebelumnya',
+  NOT_SCHOOL_DAY: 'Bukan hari sekolah: absensi tidak dicatat',
   WEEKEND: 'Akhir pekan: absensi tidak dicatat',
   NO_CLASS: 'Siswa belum punya kelas aktif',
   OUT_OF_YEAR: 'Di luar tahun ajaran',
@@ -181,7 +183,7 @@ export function DevicesPanel({ devices }: { devices: ReturnType<typeof useApi<De
         <Field label="Lokasi (opsional)" name="location" maxLength={100} />
         <Select label="Jenis" name="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
           <option value="RFID_READER">Pembaca kartu RFID</option>
-          <option value="FACE_TERMINAL">Terminal Face ID (hanya simulasi)</option>
+          {FACE_ID && <option value="FACE_TERMINAL">Terminal Face ID (hanya simulasi)</option>}
         </Select>
         <Select label="Mode" name="mode" defaultValue="simulated" disabled={kind === 'FACE_TERMINAL'}>
           <option value="simulated">Simulasi: ketukan diketik admin di bawah</option>
@@ -214,7 +216,7 @@ export function Simulator({ devices, onTap }: { devices: Device[]; onTap: () => 
           <Select label="Perangkat" name="deviceId" defaultValue={usable[0].id}>
             {usable.map((device) => <option key={device.id} value={device.id}>{device.name} ({kindText[device.kind]})</option>)}
           </Select>
-          <Field label="Nomor kartu (heksadesimal) atau referensi wajah" name="identifier" required maxLength={64} autoComplete="off" />
+          <Field label={FACE_ID ? 'Nomor kartu (heksadesimal) atau referensi wajah' : 'Nomor kartu (heksadesimal)'} name="identifier" required maxLength={64} autoComplete="off" />
           <Select label="Arah" name="direction" defaultValue="">
             <option value="">Otomatis (menurut jam absen pulang)</option>
             <option value="IN">Masuk</option>

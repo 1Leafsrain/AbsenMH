@@ -111,19 +111,6 @@ function RollForm({ roll, classId, subjectId, onSaved }: { roll: Roll; classId: 
           <span className="mr-auto text-muted-foreground">
             {roll.recorded ? 'Sudah pernah disimpan.' : 'Belum disimpan.'} {ticked.length} dari {roll.students.length} siswa dicentang.
           </span>
-          {!readOnly && ticked.length < roll.students.length && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setMessage(undefined);
-                setDraft((before) => Object.fromEntries(Object.entries(before).map(([key, value]) => [key, { ...value, status: value.status ?? 'PRESENT' }])));
-              }}
-            >
-              Tandai sisanya hadir
-            </Button>
-          )}
         </div>
         <ul className="grid divide-y">
           {roll.students.map((student, index) => {
