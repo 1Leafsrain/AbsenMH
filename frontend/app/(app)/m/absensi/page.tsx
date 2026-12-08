@@ -16,7 +16,11 @@ export default function Attendance() {
     <>
       <PageTitle
         title={staff ? 'Absensi Siswa' : role === 'GUARDIAN' ? 'Absensi Anak' : 'Absensi Saya'}
-        description={staff ? 'Dicentang manual oleh guru. Absen harian oleh wali kelas, absen per mata pelajaran oleh pengajarnya.' : 'Dicatat oleh guru di sekolah.'}
+        description={
+          staff
+            ? 'Absen harian terisi otomatis dari kartu di gerbang; di sini wali kelas memeriksa dan mengoreksinya (lupa kartu, sakit, izin). Absen per mata pelajaran diisi pengajarnya.'
+            : 'Dicatat dari kartu di gerbang dan oleh guru di sekolah.'
+        }
       />
       <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
         <Link href="/m/izin" className={link}>Sakit &amp; Izin</Link>

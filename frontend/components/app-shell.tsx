@@ -270,37 +270,60 @@ function Sidebar({
   onNavigate: () => void;
 }) {
   const stacked = look.stacked;
+  // Groups the person opened or closed; otherwise a group is open only while it holds the current page.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   return (
     <nav aria-label="Menu utama" className="relative min-h-0 flex-1 overflow-y-auto px-3.5 pb-2 [scrollbar-color:rgb(255_255_255/0.3)_transparent] [scrollbar-width:thin]">
-      {sections.map((section, index) => (
-        <div key={section.title ?? index} className={cn(index > 0 && 'mt-3', stacked && index === 1 && 'mt-5 [&>p]:pb-3',index > 1 && 'border-t border-white/20', index > 1 && (section.small ? 'mt-1.5 pt-1.5' : 'pt-3'))}>
-          {section.title && <p className={cn('px-3 pb-1', section.small ? 'text-xs font-medium' : 'text-[0.82rem] font-semibold text-white/80')}>{section.title}</p>}
-          <ul>
-            {section.items.map(({ label, icon: Icon, href }) => {
-              const active = matches(pathname, href);
-              const dashboard = href === '/dashboard';
-              return (
-                <li key={href}>
-                  <Link
-                    href={href}
-                    onClick={onNavigate}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'flex items-center gap-4 px-3.5 leading-tight font-medium',
-                      section.small ? 'min-h-[1.45rem] gap-3 text-[0.68rem]' : look.row,
-                      dashboard && cn('font-semibold', stacked ? 'min-h-[3.1rem]' : 'min-h-[2.75rem]'),
-                      active ? look.active : 'rounded-lg hover:bg-white/10',
-                    )}
-                  >
-                    <Icon aria-hidden className={cn('shrink-0', section.small ? 'size-4' : stacked ? 'size-6' : 'size-5')} strokeWidth={2.4} />
-                    {label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+      {sections.map((section, index) => {
+        const key = section.title ?? String(index);
+        const holdsCurrent = section.items.some(({ href }) => matches(pathname, href));
+        const open = !section.collapsible || (toggled[key] ?? holdsCurrent);
+        const listId = `menu-group-${index}`;
+        return (
+          <div key={key} className={cn(index > 0 && 'mt-3', stacked && index === 1 && 'mt-5 [&>p]:pb-3',index > 1 && 'border-t border-white/20', index > 1 && (section.small ? 'mt-1.5 pt-1.5' : 'pt-3'))}>
+            {section.title && section.collapsible ? (
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={listId}
+                onClick={() => setToggled((current) => ({ ...current, [key]: !open }))}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-0.5 text-left text-xs font-medium hover:bg-white/10"
+              >
+                {section.title}
+                <ChevronDown aria-hidden className={cn('size-4 transition-transform', open && 'rotate-180')} strokeWidth={2.4} />
+              </button>
+            ) : (
+              section.title && <p className={cn('px-3 pb-1', section.small ? 'text-xs font-medium' : 'text-[0.82rem] font-semibold text-white/80')}>{section.title}</p>
+            )}
+            {open && (
+              <ul id={listId}>
+                {section.items.map(({ label, icon: Icon, href }) => {
+                  const active = matches(pathname, href);
+                  const dashboard = href === '/dashboard';
+                  return (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        onClick={onNavigate}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                          'flex items-center gap-4 px-3.5 leading-tight font-medium',
+                          section.small ? 'min-h-[1.45rem] gap-3 text-[0.68rem]' : look.row,
+                          dashboard && cn('font-semibold', stacked ? 'min-h-[3.1rem]' : 'min-h-[2.75rem]'),
+                          active ? look.active : 'rounded-lg hover:bg-white/10',
+                        )}
+                      >
+                        <Icon aria-hidden className={cn('shrink-0', section.small ? 'size-4' : stacked ? 'size-6' : 'size-5')} strokeWidth={2.4} />
+                        {label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </nav>
   );
 }
