@@ -166,6 +166,8 @@ export class AttendanceController {
             classId: body.classId, status: entry.status, note: entry.note ?? null, recordedByUserId: auth.userId, leaveRequestId: null,
             // A teacher's correction takes over a mark that a card or face tap had made.
             source: 'MANUAL', deviceId: null, arrivedAt: null,
+            // The tap out at the gate still stands for a student who was there; not for one marked away.
+            ...(entry.status === 'PRESENT' || entry.status === 'LATE' ? {} : { departedAt: null, departureDeviceId: null }),
           },
         });
         await tx.attendanceRevision.create({

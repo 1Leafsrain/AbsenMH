@@ -46,7 +46,7 @@ interface Outcome {
 }
 
 const kindText = { RFID_READER: 'Pembaca kartu RFID', FACE_TERMINAL: 'Terminal Face ID' };
-const resultText = {
+export const resultText = {
   ACCEPTED: 'Diterima',
   DUPLICATE: 'Ketukan ganda (diabaikan)',
   UNKNOWN_CREDENTIAL: 'Kartu tidak dikenal',
@@ -61,7 +61,10 @@ const effectText: Record<string, string> = {
   WEEKEND: 'Akhir pekan: absensi tidak dicatat',
   NO_CLASS: 'Siswa belum punya kelas aktif',
   OUT_OF_YEAR: 'Di luar tahun ajaran',
-  LEFT: 'Pulang: absensi tidak berubah',
+  LEFT: 'Tercatat pulang',
+  LEFT_EARLY: 'Pulang lebih awal',
+  ALREADY_LEFT: 'Sudah tercatat pulang sebelumnya',
+  LEFT_NO_ARRIVAL: 'Pulang tanpa absen masuk: tidak dicatat',
   STAFF_PRESENT: 'Absen guru: hadir',
   STAFF_LATE: 'Absen guru: terlambat',
   STAFF_KEPT: 'Absen guru sudah ada',
@@ -87,28 +90,50 @@ function Once({ title, text, onClose }: { title: string; text: string; onClose: 
   );
 }
 
+export interface AttendanceTimes {
+  attendanceStart: string | null;
+  lateAfterMinutes: number;
+  departureStart: string | null;
+  dismissalTime: string | null;
+}
+
 export function StartTimePanel() {
-  const settings = useApi<{ attendanceStart: string | null; lateAfterMinutes: number }>('/settings/attendance');
+  const settings = useApi<AttendanceTimes>('/settings/attendance');
   const [saved, setSaved] = useState(false);
+  const times = settings.data;
   return (
-    <Panel title="Jam masuk sekolah">
-      <p className="mb-3 text-sm text-muted-foreground">
-        Ketukan setelah jam masuk ditambah toleransi tercatat terlambat. Kosongkan jam masuk bila tidak ingin ketukan menandai terlambat.
-      </p>
+    <Panel title="Jam masuk dan pulang">
+      <div className="mb-3 grid gap-1 text-sm text-muted-foreground">
+        <p>Ketukan setelah jam masuk ditambah toleransi tercatat terlambat. Kosongkan jam masuk bila tidak ingin ketukan menandai terlambat.</p>
+        <p>
+          Mulai jam absen pulang dibuka, ketukan dihitung pulang; ketukan sebelum jam pulang tercatat pulang lebih awal. Tanpa jam absen pulang, ketukan pertama
+          hari itu dihitung masuk dan berikutnya pulang, jadi siswa yang menempel kartu dua kali di pagi hari tercatat pulang.
+        </p>
+      </div>
       <Status loading={settings.loading} error={settings.error} />
-      {settings.data && (
+      {times && (
         <Form
-          key={`${settings.data.attendanceStart}-${settings.data.lateAfterMinutes}`}
+          key={JSON.stringify(times)}
           submit="Simpan"
-          onSubmit={async ({ attendanceStart, lateAfterMinutes }) => {
+          onSubmit={async ({ attendanceStart, lateAfterMinutes, departureStart, dismissalTime }) => {
             setSaved(false);
-            await api('/settings/attendance', { method: 'PUT', body: { ...(attendanceStart ? { attendanceStart } : {}), lateAfterMinutes: Number(lateAfterMinutes ?? 0) } });
+            await api('/settings/attendance', {
+              method: 'PUT',
+              body: {
+                ...(attendanceStart ? { attendanceStart } : {}),
+                lateAfterMinutes: Number(lateAfterMinutes ?? 0),
+                ...(departureStart ? { departureStart } : {}),
+                ...(dismissalTime ? { dismissalTime } : {}),
+              },
+            });
             settings.reload();
             setSaved(true);
           }}
         >
-          <Field label="Jam masuk (JJ:MM)" name="attendanceStart" type="time" defaultValue={settings.data.attendanceStart ?? ''} />
-          <Field label="Toleransi (menit)" name="lateAfterMinutes" type="number" min={0} max={240} defaultValue={settings.data.lateAfterMinutes} required />
+          <Field label="Jam masuk (JJ:MM)" name="attendanceStart" type="time" defaultValue={times.attendanceStart ?? ''} />
+          <Field label="Toleransi terlambat (menit)" name="lateAfterMinutes" type="number" min={0} max={240} defaultValue={times.lateAfterMinutes} required />
+          <Field label="Absen pulang dibuka mulai (JJ:MM)" name="departureStart" type="time" defaultValue={times.departureStart ?? ''} />
+          <Field label="Jam pulang (JJ:MM)" name="dismissalTime" type="time" defaultValue={times.dismissalTime ?? ''} />
         </Form>
       )}
       {saved && <p role="status" className="mt-3 text-sm font-semibold text-green-700">Tersimpan.</p>}
@@ -117,11 +142,19 @@ export function StartTimePanel() {
 }
 
 export function DevicesPanel({ devices }: { devices: ReturnType<typeof useApi<Device[]>> }) {
-  const [token, setToken] = useState<{ name: string; token: string }>();
+  const [token, setToken] = useState<{ name: string; token: string; real: boolean }>();
   const [kind, setKind] = useState('RFID_READER');
   return (
     <Panel title="Perangkat">
       {token && <Once title={`Token untuk ${token.name}`} text={token.token} onClose={() => setToken(undefined)} />}
+      {token?.real && (
+        <p className="mt-2 text-sm">
+          Untuk layar gerbang: buka{' '}
+          <a href="/gerbang" target="_blank" rel="noopener" className="font-semibold text-primary underline underline-offset-2">/gerbang</a>{' '}
+          di komputer gerbang, lalu tempel token ini. Pantau ketukannya di{' '}
+          <a href="/m/monitor-gerbang" className="font-semibold text-primary underline underline-offset-2">Monitor Gerbang</a>.
+        </p>
+      )}
       <Status loading={devices.loading} error={devices.error} empty={devices.data?.length === 0 ? 'Belum ada perangkat.' : undefined} />
       <ul className="my-3 grid gap-2 text-sm">
         {devices.data?.map((device) => (
@@ -152,7 +185,7 @@ export function DevicesPanel({ devices }: { devices: ReturnType<typeof useApi<De
         onSubmit={async ({ name, kind: chosen, location, mode }) => {
           const simulated = chosen === 'FACE_TERMINAL' || mode !== 'real';
           const { data } = await api<{ token: string }>('/devices', { method: 'POST', body: { name, kind: chosen, simulated, ...(location ? { location } : {}) } });
-          setToken({ name, token: data.token });
+          setToken({ name, token: data.token, real: !simulated });
           devices.reload();
         }}
       >
@@ -164,7 +197,7 @@ export function DevicesPanel({ devices }: { devices: ReturnType<typeof useApi<De
         </Select>
         <Select label="Mode" name="mode" defaultValue="simulated" disabled={kind === 'FACE_TERMINAL'}>
           <option value="simulated">Simulasi: ketukan diketik admin di bawah</option>
-          <option value="real">Pembaca asli: mengirim sendiri dengan token</option>
+          <option value="real">Pembaca asli atau layar gerbang: mengirim sendiri dengan token</option>
         </Select>
       </Form>
     </Panel>
@@ -195,7 +228,7 @@ export function Simulator({ devices, onTap }: { devices: Device[]; onTap: () => 
           </Select>
           <Field label="Nomor kartu (heksadesimal) atau referensi wajah" name="identifier" required maxLength={64} autoComplete="off" />
           <Select label="Arah" name="direction" defaultValue="">
-            <option value="">Otomatis (pertama masuk, berikutnya pulang)</option>
+            <option value="">Otomatis (menurut jam absen pulang)</option>
             <option value="IN">Masuk</option>
             <option value="OUT">Pulang</option>
           </Select>

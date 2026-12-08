@@ -115,6 +115,7 @@ model School {
   accessEvents      AccessEvent[]
   teacherAttendance TeacherAttendance[]
   violations        Violation[]
+  guardianMessages  GuardianMessage[]
 
   @@map("schools")
 }
@@ -196,9 +197,10 @@ model Student {
 
   attendance    AttendanceMark[]
   leaveRequests LeaveRequest[]
-  credentials   AccessCredential[]
-  accessEvents  AccessEvent[]
-  violations    Violation[]
+  credentials      AccessCredential[]
+  accessEvents     AccessEvent[]
+  violations       Violation[]
+  guardianMessages GuardianMessage[]
 
   attempts          ExamAttempt[]
   grades            Grade[]
@@ -227,6 +229,7 @@ model Guardian {
   school   School            @relation(fields: [schoolId], references: [id])
   user     User?             @relation(fields: [userId], references: [id])
   students StudentGuardian[]
+  messages GuardianMessage[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, userId])
@@ -626,6 +629,10 @@ model SchoolSetting {
   /// School-local time as HH:MM when the day starts. Empty: a tap never makes anyone late.
   attendanceStart  String? @map("attendance_start")
   lateAfterMinutes Int     @default(15) @map("late_after_minutes")
+  /// School-local HH:MM from which a tap without a direction means going home. Empty: the first tap of the day is "in", later ones "out".
+  departureStart   String? @map("departure_start")
+  /// School-local HH:MM when the school day ends; leaving before it counts as leaving early.
+  dismissalTime    String? @map("dismissal_time")
 
   school School @relation(fields: [schoolId], references: [id])
 
@@ -1136,11 +1143,15 @@ model AttendanceMark {
   deviceId         String?          @map("device_id") @db.Uuid
   /// When the student tapped in, for marks made by a device.
   arrivedAt        DateTime?        @map("arrived_at")
+  /// When the student tapped out. Daily marks only; a teacher's correction leaves it alone.
+  departedAt        DateTime?        @map("departed_at")
+  departureDeviceId String?          @map("departure_device_id") @db.Uuid
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 
-  school       School               @relation(fields: [schoolId], references: [id])
-  device       AttendanceDevice?    @relation(fields: [schoolId, deviceId], references: [schoolId, id], onDelete: NoAction)
+  school          School               @relation(fields: [schoolId], references: [id])
+  device          AttendanceDevice?    @relation("markArrival", fields: [schoolId, deviceId], references: [schoolId, id], onDelete: NoAction)
+  departureDevice AttendanceDevice?    @relation("markDeparture", fields: [schoolId, departureDeviceId], references: [schoolId, id], onDelete: NoAction)
   schoolClass  SchoolClass          @relation(fields: [schoolId, classId], references: [schoolId, id])
   student      Student              @relation(fields: [schoolId, studentId], references: [schoolId, id])
   subject      Subject?             @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: NoAction)
@@ -1383,10 +1394,11 @@ model AttendanceDevice {
   createdByUserId String     @map("created_by_user_id") @db.Uuid
   createdAt       DateTime   @default(now()) @map("created_at")
 
-  school School              @relation(fields: [schoolId], references: [id])
-  events AccessEvent[]
-  marks  AttendanceMark[]
-  staff  TeacherAttendance[]
+  school     School              @relation(fields: [schoolId], references: [id])
+  events     AccessEvent[]
+  marks      AttendanceMark[]    @relation("markArrival")
+  departures AttendanceMark[]    @relation("markDeparture")
+  staff      TeacherAttendance[]
 
   @@unique([schoolId, id])
   @@index([schoolId, createdAt])
@@ -1503,6 +1515,50 @@ model Violation {
   @@index([schoolId, studentId, date])
   @@index([schoolId, status, createdAt])
   @@map("violations")
+}
+
+enum GuardianMessageKind {
+  ARRIVAL
+  LATE
+  DEPARTURE
+}
+
+enum MessageStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// A WhatsApp message to a guardian (outbox). Written in the same transaction as the attendance it reports and
+/// sent later by the worker, so a slow or failing provider never holds up a tap at the gate.
+model GuardianMessage {
+  id         String              @id @default(uuid()) @db.Uuid
+  schoolId   String              @map("school_id") @db.Uuid
+  studentId  String              @map("student_id") @db.Uuid
+  guardianId String              @map("guardian_id") @db.Uuid
+  date       DateTime            @db.Date
+  kind       GuardianMessageKind
+  /// Digits only, country code first. Empty when the guardian has no usable number; the message is then SKIPPED.
+  phone      String?
+  body       String
+  status     MessageStatus       @default(PENDING)
+  /// Marked sent by the placeholder sender; nothing reached WhatsApp.
+  simulated  Boolean             @default(false)
+  attempts   Int                 @default(0)
+  lastError  String?             @map("last_error")
+  createdAt  DateTime            @default(now()) @map("created_at")
+  sentAt     DateTime?           @map("sent_at")
+
+  school   School   @relation(fields: [schoolId], references: [id])
+  student  Student  @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  guardian Guardian @relation(fields: [schoolId, guardianId], references: [schoolId, id])
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, studentId, guardianId, date, kind])
+  @@index([schoolId, status, createdAt])
+  @@index([schoolId, date])
+  @@map("guardian_messages")
 }
 
 model AuditLog {

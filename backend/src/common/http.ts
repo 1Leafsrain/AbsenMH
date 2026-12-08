@@ -98,16 +98,17 @@ export function requestId(request: ApiRequest, response: Response, next: NextFun
   next();
 }
 
-export const DEVICE_INGEST_PATH = '/v1/devices/events';
+/** The routes a reader or gate screen calls with its device token: taps, and checking in. */
+export const DEVICE_PATHS = new Set(['/v1/devices/events', '/v1/devices/heartbeat']);
 
 /** CSRF defence for cookie sessions: state-changing requests must come from the web origin. */
 export function requireTrustedOrigin(allowed: string[]) {
   return (request: ApiRequest, response: Response, next: NextFunction) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return next();
     if (request.headers.origin && allowed.includes(request.headers.origin)) return next();
-    // Card readers are not browsers and send no Origin. That route never reads the session cookie, so a forged
+    // Card readers are not browsers and send no Origin. Those routes never read the session cookie, so a forged
     // cross-site request has nothing to ride on; it needs the device's own token.
-    if (request.path === DEVICE_INGEST_PATH && typeof request.headers['x-device-token'] === 'string') return next();
+    if (DEVICE_PATHS.has(request.path) && typeof request.headers['x-device-token'] === 'string') return next();
     response.status(403).json({
       success: false,
       error: { code: 'FORBIDDEN', message: 'Origin permintaan tidak diizinkan.', requestId: request.requestId },

@@ -27,7 +27,27 @@ const gradingSchema = z
     { message: 'Isi ketiga bobot dengan jumlah 100, atau kosongkan semuanya.' },
   );
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Jam harus berformat JJ:MM.');
-const attendanceSchema = z.strictObject({ attendanceStart: clock.optional(), lateAfterMinutes: z.number().int().min(0).max(240) });
+const attendanceSchema = z
+  .strictObject({
+    attendanceStart: clock.optional(),
+    lateAfterMinutes: z.number().int().min(0).max(240),
+    departureStart: clock.optional(),
+    dismissalTime: clock.optional(),
+  })
+  // HH:MM strings compare in clock order.
+  .refine((value) => !value.attendanceStart || !value.departureStart || value.departureStart > value.attendanceStart, {
+    path: ['departureStart'],
+    message: 'Absen pulang harus dibuka setelah jam masuk.',
+  })
+  .refine((value) => !value.attendanceStart || !value.dismissalTime || value.dismissalTime > value.attendanceStart, {
+    path: ['dismissalTime'],
+    message: 'Jam pulang harus setelah jam masuk.',
+  })
+  // Otherwise a tap between the dismissal time and the opening of departures would count as arriving.
+  .refine((value) => !value.departureStart || !value.dismissalTime || value.departureStart <= value.dismissalTime, {
+    path: ['departureStart'],
+    message: 'Absen pulang harus sudah dibuka paling lambat pada jam pulang.',
+  });
 const admissionSchema = z.strictObject({ ppdbOpen: z.boolean(), ppdbNote: text(1000).optional() });
 const paymentSchema = z.strictObject({ paymentInfo: text(1000).optional() });
 
@@ -63,21 +83,37 @@ export class SettingsController {
     });
   }
 
-  /** When the school day starts, for marking a card or face tap as late. Empty: taps are never late. */
+  /**
+   * When the school day starts (a tap after it plus the grace period is late), from when a tap means going home, and
+   * when the day ends (going home before it is early). Each may be empty.
+   */
   @Roles(...ADMIN)
   @Get('attendance')
   attendance(@Auth() auth: AuthContext) {
     const { schoolId } = tenant(auth);
     return this.db.run(tenant(auth), async (tx) => {
-      const settings = await tx.schoolSetting.findUnique({ where: { schoolId }, select: { attendanceStart: true, lateAfterMinutes: true } });
-      return { attendanceStart: settings?.attendanceStart ?? null, lateAfterMinutes: settings?.lateAfterMinutes ?? 15 };
+      const settings = await tx.schoolSetting.findUnique({
+        where: { schoolId },
+        select: { attendanceStart: true, lateAfterMinutes: true, departureStart: true, dismissalTime: true },
+      });
+      return {
+        attendanceStart: settings?.attendanceStart ?? null,
+        lateAfterMinutes: settings?.lateAfterMinutes ?? 15,
+        departureStart: settings?.departureStart ?? null,
+        dismissalTime: settings?.dismissalTime ?? null,
+      };
     });
   }
 
   @Roles(...ADMIN)
   @Put('attendance')
   saveAttendance(@Auth() auth: AuthContext, @Body({ schema: attendanceSchema }) body: z.infer<typeof attendanceSchema>) {
-    return this.save(auth, 'settings.attendance', { attendanceStart: body.attendanceStart ?? null, lateAfterMinutes: body.lateAfterMinutes });
+    return this.save(auth, 'settings.attendance', {
+      attendanceStart: body.attendanceStart ?? null,
+      lateAfterMinutes: body.lateAfterMinutes,
+      departureStart: body.departureStart ?? null,
+      dismissalTime: body.dismissalTime ?? null,
+    });
   }
 
   @Roles(...ADMIN)

@@ -321,7 +321,7 @@ describe('cards, face references and taps (simulated devices)', () => {
     const late = await data(tap('admin', ids.reader, 'C3C3C3C3'));
     expect(late.effect).toBe(weekend ? 'WEEKEND' : 'LATE');
     expect(await status(put('admin', '/settings/attendance', { lateAfterMinutes: 15 }))).toBe(200);
-    expect(await data(get('admin', '/settings/attendance'))).toEqual({ attendanceStart: null, lateAfterMinutes: 15 });
+    expect(await data(get('admin', '/settings/attendance'))).toEqual({ attendanceStart: null, lateAfterMinutes: 15, departureStart: null, dismissalTime: null });
   });
 
   it('refuses a blocked card', async () => {

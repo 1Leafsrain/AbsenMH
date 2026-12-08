@@ -17,11 +17,13 @@ REST di NestJS. API melayani `/v1/*`; web meneruskan `/api/v1/*` ke sana sehingg
 ## Autentikasi dan keamanan
 
 - Cookie sesi `sid` (HttpOnly, SameSite=Lax), berlaku 8 jam.
-- Request yang mengubah data wajib mengirim header `Origin` yang terdaftar di `WEB_ORIGIN`.
+- Request yang mengubah data wajib mengirim header `Origin` yang terdaftar di `WEB_ORIGIN`, kecuali rute perangkat yang membawa `X-Device-Token`.
 - Sekolah aktif diambil dari sesi. `schoolId` dari request tidak diterima.
 - Data sekolah lain dijawab 404. Field tak dikenal ditolak.
 - Percobaan login dibatasi per IP dan email (default 10 per menit, disimpan di memori proses).
-- Satu pengecualian tanpa sesi: formulir PPDB (`/public/schools/:code/*`). Sekolah ditentukan dari kode di alamat, hanya bila pendaftaran dibuka.
+- Pengecualian tanpa sesi:
+  - formulir PPDB (`/public/schools/:code/*`): sekolah ditentukan dari kode di alamat, hanya bila pendaftaran dibuka;
+  - rute perangkat (`POST /devices/events`, `POST /devices/heartbeat`): sekolah dan perangkat ditentukan dari token perangkat (`dv1.<schoolId>.<rahasia>`, hanya hash-nya yang disimpan). Batas per token: 300 dan 30 per menit.
 
 ## Endpoint
 
@@ -100,8 +102,16 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `GET /attendance/summary`, `GET /attendance/students/:id` | A, G (kelas perwalian), S dan W (miliknya) |
 | `GET, POST /leave-requests`, `GET /leave-requests/students`, `DELETE /leave-requests/:id` | A, G (kelas perwalian), S dan W (miliknya); tarik hanya oleh pengirim sebelum diputuskan |
 | `POST /leave-requests/:id/review` | A, G (wali kelas) |
+| `GET, POST /devices`, `POST /devices/:id/revoke`, `POST /devices/:id/simulate-tap`, `GET /devices/events` | A |
+| `GET, POST /credentials`, `POST /credentials/:id/block`, `/unblock`, `/consent`, `/withdraw-consent` | A |
+| `POST /devices/events` (ketukan, batch 1-100), `POST /devices/heartbeat` (kabar perangkat, nama sekolah, jam server) | perangkat (`X-Device-Token`, tanpa sesi) |
+| `GET, PUT /settings/attendance` (jam masuk, toleransi, absen pulang dibuka mulai, jam pulang) | A |
+| `GET /gate/live` (angka hari ini, 50 ketukan terakhir, status perangkat) | A |
+| `GET /guardian-messages?date=&status=`, `GET /guardian-messages/summary?date=` | A |
 
-Batasan tiap modul: [ADR 0007](../architecture/decisions/0007-school-modules-scope.md), [ADR 0008](../architecture/decisions/0008-school-modules-development.md), dan [ADR 0009](../architecture/decisions/0009-manual-attendance.md).
+Batasan tiap modul: [ADR 0007](../architecture/decisions/0007-school-modules-scope.md), [ADR 0008](../architecture/decisions/0008-school-modules-development.md), [ADR 0009](../architecture/decisions/0009-manual-attendance.md), [ADR 0011](../architecture/decisions/0011-security-devices-conduct.md), dan [ADR 0012](../architecture/decisions/0012-gate-attendance-and-guardian-outbox.md).
+
+Jawaban `POST /devices/events` berisi `results[]` per ketukan: `result`, `direction`, `effect`, `holder`, `replay`, dan `display` (nama, kelas, jurusan, tanggal dan jam sekolah, jam datang dan pulang hari itu). `display` hanya diisi untuk ketukan yang diterima atau ganda, dan tidak memuat NIS atau nomor HP. Efek ketukan pulang siswa: `LEFT`, `LEFT_EARLY` (sebelum jam pulang), `ALREADY_LEFT`, atau `LEFT_NO_ARRIVAL` (tidak ada absen masuk; tidak dicatat).
 
 `PUT /attendance/roll` hanya menulis siswa yang dikirim (`classId`, `date`, `subjectId` opsional, `entries`). `GET /attendance/recap` tanpa `from`/`to` mencakup tahun ajaran kelas sampai hari ini; rentang sampai 31 hari juga mengembalikan tanda per tanggal.
 

@@ -12,6 +12,7 @@
     "build": "pnpm -r build",
     "test": "pnpm --filter backend test",
     "dev:api": "pnpm --filter backend dev",
+    "dev:worker": "pnpm --filter backend dev:worker",
     "dev:web": "pnpm --filter frontend dev"
   }
 }

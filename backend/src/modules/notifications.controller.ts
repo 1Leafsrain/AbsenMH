@@ -3,7 +3,7 @@
 import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { Auth, type AuthContext, Roles, tenant } from '../auth/context.js';
-import { day, localDay, schoolNow } from '../common/school-time.js';
+import { day, localDay, localTime, schoolNow } from '../common/school-time.js';
 import { text } from '../common/schemas.js';
 import { Db, type Tx } from '../database/db.js';
 import { studentsVisibleTo } from '../students/students.service.js';
@@ -121,6 +121,23 @@ async function collect(tx: Tx, auth: AuthContext): Promise<Item[]> {
         detail: 'Sakit & Izin', date: on((row.cancelledAt ?? row.reviewedAt)!), href: '/m/izin',
       };
     }));
+  }
+  if (role === 'GUARDIAN') {
+    // Today's taps at the gate, so a family also sees them in the app, with or without WhatsApp.
+    const gate = await tx.attendanceMark.findMany({
+      where: { ...school, date: today, subjectId: null, student: studentsVisibleTo(auth), OR: [{ arrivedAt: { not: null } }, { departedAt: { not: null } }] },
+      include: { student: { select: { fullName: true } } },
+      orderBy: { updatedAt: 'desc' }, take: 10,
+    });
+    for (const row of gate) {
+      if (row.departedAt) {
+        items.push({ id: `departed:${row.id}`, title: `Pulang dari sekolah: ${row.student.fullName}`, detail: `Pukul ${localTime(row.departedAt, timezone)}`, date: day(today), href: '/m/absensi' });
+      }
+      if (row.arrivedAt) {
+        const title = `${row.status === 'LATE' ? 'Tiba terlambat' : 'Tiba di sekolah'}: ${row.student.fullName}`;
+        items.push({ id: `arrived:${row.id}`, title, detail: `Pukul ${localTime(row.arrivedAt, timezone)}`, date: day(today), href: '/m/absensi' });
+      }
+    }
   }
   const announcements = await tx.announcement.findMany({
     where: { ...school, ...audienceOf(auth), createdAt: { gte: inDays(-14) } }, orderBy: { createdAt: 'desc' }, take: 5,

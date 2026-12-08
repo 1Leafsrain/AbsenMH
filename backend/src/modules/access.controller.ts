@@ -8,9 +8,25 @@ import { actor, Auth, type AuthContext, Public, Roles, tenant } from '../auth/co
 import { Page } from '../common/http.js';
 import { schoolNow } from '../common/school-time.js';
 import { id, text } from '../common/schemas.js';
-import { Db } from '../database/db.js';
+import { Db, type Tx } from '../database/db.js';
 import { hashDeviceToken, newDeviceToken, normalizeIdentifier, processTap, schoolOfToken, type TapOutcome } from './access.js';
 import { ADMIN } from './scopes.js';
+
+/** The school a device token names, or 401. The token itself is checked against the stored hash inside that school. */
+function deviceClaim(token: string | undefined) {
+  const schoolId = token ? schoolOfToken(token) : null;
+  if (!token || !schoolId) throw new UnauthorizedException('Token perangkat tidak valid.');
+  return { token, schoolId };
+}
+
+async function deviceOf(tx: Tx, schoolId: string, token: string) {
+  const device = await tx.attendanceDevice.findFirst({ where: { schoolId, tokenHash: hashDeviceToken(token), revokedAt: null } });
+  if (!device) throw new UnauthorizedException('Token perangkat tidak valid.');
+  return device;
+}
+
+/** Limits count per device token, not per address: every gate may sit behind the same school router. */
+const perDevice = (limit: number) => ({ default: { ttl: 60_000, limit, getTracker: (request: Record<string, any>) => String(request.headers['x-device-token']) } });
 
 const TAP_PAST_MS = 7 * 86_400_000;
 const TAP_FUTURE_MS = 5 * 60_000;
@@ -158,18 +174,16 @@ export class DevicesController {
   @Public()
   @Post('events')
   @HttpCode(200)
-  @Throttle({ default: { ttl: 60_000, limit: 300, getTracker: (request: Record<string, any>) => String(request.headers['x-device-token']) } })
-  async ingest(@Headers('x-device-token') token: string | undefined, @Body({ schema: ingestSchema }) body: z.infer<typeof ingestSchema>) {
-    const schoolId = token ? schoolOfToken(token) : null;
-    if (!token || !schoolId) throw new UnauthorizedException('Token perangkat tidak valid.');
+  @Throttle(perDevice(300))
+  async ingest(@Headers('x-device-token') header: string | undefined, @Body({ schema: ingestSchema }) body: z.infer<typeof ingestSchema>) {
+    const { token, schoolId } = deviceClaim(header);
     const now = Date.now();
     for (const event of body.events) {
       const at = event.occurredAt ? Date.parse(event.occurredAt) : now;
       if (at > now + TAP_FUTURE_MS || at < now - TAP_PAST_MS) throw new BadRequestException('Waktu ketukan terlalu jauh dari sekarang. Periksa jam perangkat.');
     }
     return this.db.run({ schoolId }, async (tx) => {
-      const device = await tx.attendanceDevice.findFirst({ where: { schoolId, tokenHash: hashDeviceToken(token), revokedAt: null } });
-      if (!device) throw new UnauthorizedException('Token perangkat tidak valid.');
+      const device = await deviceOf(tx, schoolId, token);
       const { timezone } = await schoolNow(tx, schoolId);
       const results: TapOutcome[] = [];
       for (const event of body.events) {
@@ -179,6 +193,25 @@ export class DevicesController {
       }
       await tx.attendanceDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
       return { results };
+    });
+  }
+
+  /**
+   * A reader or gate screen says it is still there, so the live screen can tell a quiet gate from a dead one. It
+   * learns its own name and the school's name and clock, so a screen with a wrong clock still shows the school's time.
+   */
+  @Public()
+  @Post('heartbeat')
+  @HttpCode(200)
+  @Throttle(perDevice(30))
+  heartbeat(@Headers('x-device-token') header: string | undefined) {
+    const { token, schoolId } = deviceClaim(header);
+    return this.db.run({ schoolId }, async (tx) => {
+      const device = await deviceOf(tx, schoolId, token);
+      const school = await tx.school.findUniqueOrThrow({ where: { id: schoolId }, select: { name: true, timezone: true } });
+      const now = new Date();
+      await tx.attendanceDevice.update({ where: { id: device.id }, data: { lastSeenAt: now } });
+      return { device: { name: device.name, location: device.location }, school: { name: school.name }, timezone: school.timezone, serverTime: now.toISOString() };
     });
   }
 }

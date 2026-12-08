@@ -8,6 +8,8 @@
     "build": "nest build",
     "dev": "prisma generate && nest start --watch --env-file .env",
     "start": "node --env-file=.env dist/main.js",
+    "dev:worker": "prisma generate && tsc -p tsconfig.json --outDir dist-worker && node --env-file=.env dist-worker/worker.js",
+    "start:worker": "node --env-file=.env dist/worker.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma generate && tsc -p tsconfig.json --outDir dist-seed && node --env-file=.env dist-seed/seed.js",

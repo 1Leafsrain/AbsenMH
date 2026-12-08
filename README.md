@@ -20,6 +20,7 @@ Platform manajemen sekolah multi-tenant dengan target awal 10.000 siswa. Nama pr
 - Layanan: e-perpustakaan dengan peminjaman, pesanan e-kantin dengan stok porsi, pemilihan digital, konseling, ekstrakurikuler, prestasi, tata tertib, kerja sama, notifikasi dengan tanda sudah dibaca, ganti kata sandi.
 - Keamanan akun: verifikasi dua langkah (TOTP dan kode pemulihan; wajib untuk admin bila `MFA_ENFORCE=1`, bawaan di produksi), lupa kata sandi dan tautan reset yang dibuat admin. Di produksi wajib mengisi `MFA_ENCRYPTION_KEY` (32 byte base64) dan kunci itu tidak boleh hilang.
 - Kartu RFID dan Face ID **simulasi**: pendaftaran perangkat dan kartu, ketukan mengisi absensi siswa dan guru, log ketukan. Absensi guru dan pelanggaran siswa. Batasnya di [ADR 0011](docs/architecture/decisions/0011-security-devices-conduct.md).
+- Absensi gerbang **simulasi**: layar gerbang `/gerbang` untuk absen masuk dan pulang (nama, kelas, jurusan, jam; arah menurut jam), Monitor Gerbang untuk admin, dan antrean pesan WhatsApp ke wali saat tiba, terlambat, dan pulang yang diproses worker dengan pengirim simulasi. Batasnya di [ADR 0012](docs/architecture/decisions/0012-gate-attendance-and-guardian-outbox.md).
 - Pengumuman dan agenda mendukung gambar dan lampiran; agenda bisa berulang dan punya pengingat.
 - Batas tiap modul (pembayaran manual, tanpa pengiriman WhatsApp/email/push, berkas disimpan di database): [ADR 0007](docs/architecture/decisions/0007-school-modules-scope.md), [ADR 0008](docs/architecture/decisions/0008-school-modules-development.md), [ADR 0009](docs/architecture/decisions/0009-manual-attendance.md), [ADR 0010](docs/architecture/decisions/0010-narrow-modules-widened.md), dan [ADR 0011](docs/architecture/decisions/0011-security-devices-conduct.md).
 - Tampilan mengikuti mockup SMK As-Salafiyah: sidebar, banner, dan dashboard admin, siswa, dan guru ([status fitur](docs/requirements/absensi-mh.md)). Menu "Semua Menu" memuat seluruh halaman per peran.
@@ -27,7 +28,7 @@ Platform manajemen sekolah multi-tenant dengan target awal 10.000 siswa. Nama pr
 
 ## Yang belum ada
 
-Perangkat RFID dan Face ID nyata (yang ada baru simulasi), pengiriman email untuk reset kata sandi, peran keuangan, payment gateway, pengiriman WhatsApp/email/push, mode ujian offline penuh, object storage dan pemindaian virus, undangan akun lintas sekolah, memilih wali yang sudah ada dari UI, tes end-to-end otomatis (Playwright), CI, dan deployment. Rinciannya di [docs/requirements](docs/requirements/README.md).
+Perangkat RFID dan Face ID nyata (yang ada baru simulasi), pengiriman email untuk reset kata sandi, peran keuangan, payment gateway, pengiriman WhatsApp sungguhan (antrean pesan wali baru simulasi), email, dan push, mode ujian offline penuh, object storage dan pemindaian virus, undangan akun lintas sekolah, memilih wali yang sudah ada dari UI, tes end-to-end otomatis (Playwright), CI, dan deployment. Rinciannya di [docs/requirements](docs/requirements/README.md).
 
 ## Menjalankan di komputer lokal
 
@@ -65,7 +66,14 @@ pnpm dev:api
 pnpm dev:web
 ```
 
+Terminal ketiga, bila antrean pesan wali perlu diproses (pengirimnya masih simulasi; tanpa worker pesan tetap berstatus Menunggu):
+
+```powershell
+pnpm dev:worker
+```
+
 - Web: <http://localhost:3000>. Pakai `localhost`, bukan `127.0.0.1`, karena API menolak origin selain `WEB_ORIGIN`.
+- Layar gerbang: <http://localhost:3000/gerbang>, tanpa login. Hubungkan dengan token perangkat bermode "Pembaca asli atau layar gerbang" dari halaman Kartu & Perangkat Absensi.
 - Dokumentasi API (OpenAPI, hanya non-produksi): <http://127.0.0.1:3001/docs>.
 
 Hentikan database dengan `pnpm db:down` (data tetap tersimpan di volume Docker).

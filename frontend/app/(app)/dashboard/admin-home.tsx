@@ -1,11 +1,12 @@
 'use client';
 
-import { Bell, CalendarDays, ChartNoAxesColumnIncreasing, GraduationCap, History, Megaphone, Trophy, Users } from 'lucide-react';
+import { Bell, CalendarDays, ChartNoAxesColumnIncreasing, DoorOpen, GraduationCap, History, Megaphone, Trophy, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useSession } from '@/components/app-shell';
 import { type BulletinState, count, formatDate, useBulletin } from '@/components/bulletin';
 import { Bars, LineChart } from '@/components/charts';
 import { MoreLink, Period, StatCard, StatRow, Timeline, type Tone, Widget } from '@/components/dashboard-ui';
+import { dotted, useGateLive } from '@/components/gate-live';
 import { Status } from '@/components/ui-kit';
 import { useApi } from '@/lib/api';
 import { type AuditRow, auditLabel } from '@/lib/audit-labels';
@@ -89,6 +90,7 @@ function LiveContent({ bulletin }: { bulletin: BulletinState }) {
           classes: { value: summary.data?.classes ?? '…', note: summary.data && `${summary.data.teachers} guru`, href: '/kelas' },
         }}
       />
+      <GateToday />
       <div className={layout}>
         <Widget title="Siswa per Kelas" icon={ChartNoAxesColumnIncreasing} iconClass="text-navy" more={<MoreLink href="/kelas" label="Data Kelas" />}>
           <Status loading={classes.loading} error={classes.error} empty={classes.data && active.length === 0 ? 'Belum ada kelas di tahun ajaran aktif.' : undefined} />
@@ -113,6 +115,39 @@ function LiveContent({ bulletin }: { bulletin: BulletinState }) {
         <Important bulletin={bulletin} />
       </div>
     </>
+  );
+}
+
+/** Today's attendance from the gate, refreshed every 30 seconds; the monitor page has the live detail. */
+function GateToday() {
+  const { live, error, loading } = useGateLive(true, 30_000);
+  const counts = live?.counts;
+  const figures = counts && [
+    { label: 'Sudah hadir', value: `${counts.present + counts.late} / ${counts.students}` },
+    { label: 'Terlambat', value: counts.late },
+    { label: 'Belum tercatat', value: counts.notYet },
+    { label: 'Sudah pulang', value: counts.departed },
+  ];
+  return (
+    <Widget
+      title="Kehadiran Hari Ini"
+      icon={DoorOpen}
+      iconClass="text-navy"
+      action={live && <span className="text-[0.82rem] whitespace-nowrap text-muted-foreground">pukul {dotted(live.time)}</span>}
+      more={<MoreLink href="/m/monitor-gerbang" label="Monitor Gerbang" />}
+    >
+      <Status loading={loading} error={live ? undefined : error} />
+      {figures && (
+        <dl className="grid grid-cols-2 gap-3 py-1 sm:grid-cols-4">
+          {figures.map((figure) => (
+            <div key={figure.label} className="rounded-lg bg-muted/60 px-3 py-2">
+              <dt className="text-xs text-muted-foreground">{figure.label}</dt>
+              <dd className="text-2xl font-extrabold tabular-nums">{figure.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </Widget>
   );
 }
 
