@@ -57,9 +57,10 @@ export default function GateMonitor() {
             <p className="font-semibold">
               {longDate(live.date)} · pukul {dotted(live.time)}
             </p>
-            {!live.schoolDay && (
+            {/* Only when the server says so: an older server that does not know school days sends nothing. */}
+            {live.schoolDay === false && (
               <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
-                Hari ini bukan hari sekolah (hari sekolah: {dayNames(times.schoolDays)}), jadi ketukan siswa tidak mencatat absen masuk dan angka &quot;Belum tercatat&quot; bisa diabaikan.
+                Hari ini bukan hari sekolah (hari sekolah: {dayNames(times.schoolDays ?? [])}), jadi ketukan siswa tidak mencatat absen masuk dan angka &quot;Belum tercatat&quot; bisa diabaikan.
               </p>
             )}
             <p className="text-muted-foreground">

@@ -35,8 +35,8 @@ export interface GateLive {
   date: string;
   time: string;
   /** Whether today is one of the school's days; on other days the gate records no arrival. */
-  schoolDay: boolean;
-  settings: AttendanceTimes & { schoolDays: number[] };
+  schoolDay?: boolean;
+  settings: AttendanceTimes & { schoolDays?: number[] };
   counts: Record<'students' | 'present' | 'late' | 'sick' | 'excused' | 'absent' | 'notYet' | 'departed' | 'leftEarly', number>;
   recent: GateTap[];
   devices: GateDevice[];

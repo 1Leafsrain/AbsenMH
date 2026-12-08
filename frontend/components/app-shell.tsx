@@ -273,7 +273,14 @@ function Sidebar({
   // Groups the person opened or closed; otherwise a group is open only while it holds the current page.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   return (
-    <nav aria-label="Menu utama" className="relative min-h-0 flex-1 overflow-y-auto px-3.5 pb-2 [scrollbar-color:rgb(255_255_255/0.3)_transparent] [scrollbar-width:thin]">
+    <nav
+      aria-label="Menu utama"
+      className={cn(
+        'relative min-h-0 flex-1 overflow-y-auto px-3.5 [scrollbar-color:rgb(255_255_255/0.3)_transparent] [scrollbar-width:thin]',
+        // Without a logout row the sidebar art sits under the menu; leave room so the last items scroll clear of it.
+        look.logout === 'none' ? 'pb-[5rem]' : 'pb-2',
+      )}
+    >
       {sections.map((section, index) => {
         const key = section.title ?? String(index);
         const holdsCurrent = section.items.some(({ href }) => matches(pathname, href));
