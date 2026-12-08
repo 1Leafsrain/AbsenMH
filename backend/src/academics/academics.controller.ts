@@ -25,6 +25,7 @@ const classSchema = z.strictObject({
 /** A class stays in its academic year; the rest may be corrected. Leaving a choice out empties it. */
 const classUpdateSchema = classSchema.omit({ academicYearId: true });
 const enrolSchema = z.strictObject({ studentId: id });
+const homeroomSchema = z.strictObject({ teacherId: id.nullable() });
 const teacherSchema = z.strictObject({ employeeNumber: text(30), fullName: text(), account: account.optional() });
 
 /** Teachers see only the classes they are homeroom teacher of. */
@@ -137,6 +138,23 @@ export class AcademicsController {
         select: classView,
       });
       await audit(tx, { ...actor(auth), action: 'class.update', targetType: 'class', targetId: classId });
+      return toClass(updated);
+    });
+  }
+
+  /** Names the homeroom teacher, who keeps the class's daily roll call; null leaves the class without one. */
+  @Roles('SCHOOL_ADMIN')
+  @Put('classes/:id/homeroom')
+  setHomeroom(@Auth() auth: AuthContext, @Param('id', { schema: id }) classId: string, @Body({ schema: homeroomSchema }) body: z.infer<typeof homeroomSchema>) {
+    const scope = tenant(auth);
+    return this.db.run(scope, async (tx) => {
+      if (body.teacherId && !(await tx.teacher.findFirst({ where: { schoolId: scope.schoolId, id: body.teacherId }, select: { id: true } }))) {
+        throw new NotFoundException('Guru tidak ditemukan.');
+      }
+      const { count } = await tx.schoolClass.updateMany({ where: { schoolId: scope.schoolId, id: classId }, data: { homeroomTeacherId: body.teacherId } });
+      if (!count) throw new NotFoundException('Kelas tidak ditemukan.');
+      await audit(tx, { ...actor(auth), action: 'class.homeroom', targetType: 'class', targetId: classId });
+      const updated = await tx.schoolClass.findFirstOrThrow({ where: { schoolId: scope.schoolId, id: classId }, select: classView });
       return toClass(updated);
     });
   }

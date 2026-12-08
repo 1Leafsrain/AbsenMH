@@ -1,10 +1,11 @@
 // Attendance ticked by hand: one roll call a day per class and, optionally, one per subject.
-// Cards and face recognition are not used; see ADR 0009.
+// Cards at the gate (ADR 0011, 0012) and students checking in for a lesson (ADR 0013) also write these marks; a
+// teacher's tick replaces either.
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { audit } from '../audit/audit.js';
 import { actor, Auth, type AuthContext, Roles, tenant } from '../auth/context.js';
-import { day, schoolNow } from '../common/school-time.js';
+import { day, localTime, schoolNow } from '../common/school-time.js';
 import { date, id, text } from '../common/schemas.js';
 import { Db } from '../database/db.js';
 import { studentsVisibleTo } from '../students/students.service.js';
@@ -85,13 +86,13 @@ export class AttendanceController {
     const { schoolId } = scope;
     return this.db.run(scope, async (tx) => {
       const access = await classAccess(tx, auth, query.classId, query.subjectId);
-      const { today } = await schoolNow(tx, schoolId);
+      const { today, timezone } = await schoolNow(tx, schoolId);
       const on = new Date(query.date);
       const students = await roster(tx, schoolId, query.classId, on, on);
       const studentId = { in: students.map((student) => student.id) };
       const marks = await tx.attendanceMark.findMany({
         where: { schoolId, studentId, date: on, subjectId: query.subjectId ?? null },
-        select: { studentId: true, status: true, note: true, source: true },
+        select: { studentId: true, status: true, note: true, source: true, arrivedAt: true },
       });
       // The kind of notice is enough to tick the roll; the reason stays with the homeroom teacher.
       const notices = await tx.leaveRequest.findMany({
@@ -119,6 +120,11 @@ export class AttendanceController {
             status: marked.get(student.id)?.status ?? null,
             note: marked.get(student.id)?.note ?? null,
             source: marked.get(student.id)?.source ?? null,
+            // When the card was tapped or the student checked in; empty for a tick by hand.
+            arrivedTime: (() => {
+              const arrived = marked.get(student.id)?.arrivedAt;
+              return arrived ? localTime(arrived, timezone) : null;
+            })(),
             leave: notice ? { kind: notice.kind, status: notice.status } : null,
           };
         }),

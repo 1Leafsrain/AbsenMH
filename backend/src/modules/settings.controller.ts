@@ -48,6 +48,7 @@ const attendanceSchema = z
     path: ['departureStart'],
     message: 'Absen pulang harus sudah dibuka paling lambat pada jam pulang.',
   });
+const checkInSchema = z.strictObject({ studentCheckIn: z.boolean() });
 const admissionSchema = z.strictObject({ ppdbOpen: z.boolean(), ppdbNote: text(1000).optional() });
 const paymentSchema = z.strictObject({ paymentInfo: text(1000).optional() });
 
@@ -114,6 +115,23 @@ export class SettingsController {
       departureStart: body.departureStart ?? null,
       dismissalTime: body.dismissalTime ?? null,
     });
+  }
+
+  /** Whether students may mark themselves present for the lesson that is running. */
+  @Roles(...ADMIN)
+  @Get('check-in')
+  checkIn(@Auth() auth: AuthContext) {
+    const { schoolId } = tenant(auth);
+    return this.db.run(tenant(auth), async (tx) => {
+      const settings = await tx.schoolSetting.findUnique({ where: { schoolId }, select: { studentCheckIn: true } });
+      return { studentCheckIn: settings?.studentCheckIn ?? false };
+    });
+  }
+
+  @Roles(...ADMIN)
+  @Put('check-in')
+  saveCheckIn(@Auth() auth: AuthContext, @Body({ schema: checkInSchema }) body: z.infer<typeof checkInSchema>) {
+    return this.save(auth, 'settings.check_in', { studentCheckIn: body.studentCheckIn });
   }
 
   @Roles(...ADMIN)

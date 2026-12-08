@@ -79,6 +79,7 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `GET /notifications`, `POST /notifications/read` | A, G, S, W |
 | `POST /files?purpose=&name=`, `GET /files/:id` | tergantung jenis dan data yang menunjuk berkas |
 | `PUT /classes/:id`, `DELETE /classes/:id` (ditolak bila sudah ada riwayat) | A |
+| `PUT /classes/:id/homeroom` (`{ teacherId }`, `null` untuk mengosongkan; diaudit `class.homeroom`) | A |
 | `GET /majors` / ubah | A, G, S, W / A |
 | `POST /students/import`, `PUT /students/:id/photo` | A |
 | `GET /report-cards/choices`, `GET /report-cards` | A, G (kelas perwalian), S dan W (miliknya) |
@@ -99,6 +100,7 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `GET /attendance/classes` | A, G |
 | `GET, PUT /attendance/roll` | A; G (harian: wali kelas; mapel: pengajar mengisi, wali kelas membaca) |
 | `GET /attendance/recap` | A, G (sama dengan hak baca di atas) |
+| `GET /attendance/check-in` (pelajaran kelasnya hari ini, terbuka atau tidak, dan absen yang sudah tercatat), `POST /attendance/check-in` (`{ lessonId }`; hanya bila sekolah mengizinkan, 10 menit sebelum mulai sampai selesai) | S |
 | `GET /attendance/summary`, `GET /attendance/students/:id` | A, G (kelas perwalian), S dan W (miliknya) |
 | `GET, POST /leave-requests`, `GET /leave-requests/students`, `DELETE /leave-requests/:id` | A, G (kelas perwalian), S dan W (miliknya); tarik hanya oleh pengirim sebelum diputuskan |
 | `POST /leave-requests/:id/review` | A, G (wali kelas) |
@@ -107,15 +109,16 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `POST /credentials/issue-missing` (nomor kartu untuk semua siswa aktif yang belum punya kartu aktif), `POST /credentials/:id/replace` (kartu siswa hilang: blokir yang lama, buat nomor baru), `GET /credentials/export?q=&kind=&status=&holder=&classId=` (semua yang cocok, maks. 10.000, diaudit). `POST /students` dan `POST /students/import` membuat nomor kartu untuk siswa baru dan mengembalikannya | A |
 | `GET /credentials?q=&kind=&status=&holder=&classId=&limit=&cursor=` (cari nama, NIS/NIP, atau nomor kartu; per halaman dengan cursor; siswa membawa kelas aktifnya), `GET /credentials/summary` (jumlah kartu per jenis dan status, wajah tanpa persetujuan, siswa aktif tanpa kartu aktif) | A |
 | `POST /devices/events` (ketukan, batch 1-100), `POST /devices/heartbeat` (kabar perangkat, nama sekolah, jam server) | perangkat (`X-Device-Token`, tanpa sesi) |
+| `GET, PUT /settings/check-in` (`studentCheckIn`: siswa boleh absen sendiri per pelajaran; bawaan mati) | A |
 | `GET, PUT /settings/attendance` (jam masuk, toleransi, absen pulang dibuka mulai, jam pulang) | A |
 | `GET /gate/live` (angka hari ini, 50 ketukan terakhir, status perangkat) | A |
 | `GET /guardian-messages?date=&status=`, `GET /guardian-messages/summary?date=` | A |
 
-Batasan tiap modul: [ADR 0007](../architecture/decisions/0007-school-modules-scope.md), [ADR 0008](../architecture/decisions/0008-school-modules-development.md), [ADR 0009](../architecture/decisions/0009-manual-attendance.md), [ADR 0011](../architecture/decisions/0011-security-devices-conduct.md), dan [ADR 0012](../architecture/decisions/0012-gate-attendance-and-guardian-outbox.md).
+Batasan tiap modul: [ADR 0007](../architecture/decisions/0007-school-modules-scope.md), [ADR 0008](../architecture/decisions/0008-school-modules-development.md), [ADR 0009](../architecture/decisions/0009-manual-attendance.md), [ADR 0011](../architecture/decisions/0011-security-devices-conduct.md), [ADR 0012](../architecture/decisions/0012-gate-attendance-and-guardian-outbox.md), dan [ADR 0013](../architecture/decisions/0013-lesson-check-in.md).
 
 Jawaban `POST /devices/events` berisi `results[]` per ketukan: `result`, `direction`, `effect`, `holder`, `replay`, dan `display` (nama, kelas, jurusan, tanggal dan jam sekolah, jam datang dan pulang hari itu). `display` hanya diisi untuk ketukan yang diterima atau ganda, dan tidak memuat NIS atau nomor HP. Efek ketukan pulang siswa: `LEFT`, `LEFT_EARLY` (sebelum jam pulang), `ALREADY_LEFT`, atau `LEFT_NO_ARRIVAL` (tidak ada absen masuk; tidak dicatat).
 
-`PUT /attendance/roll` hanya menulis siswa yang dikirim (`classId`, `date`, `subjectId` opsional, `entries`). `GET /attendance/recap` tanpa `from`/`to` mencakup tahun ajaran kelas sampai hari ini; rentang sampai 31 hari juga mengembalikan tanda per tanggal.
+`PUT /attendance/roll` hanya menulis siswa yang dikirim (`classId`, `date`, `subjectId` opsional, `entries`) dan menggantikan tanda dari kartu atau absen sendiri. `GET /attendance/roll` menyertakan `source` (`MANUAL`, `RFID`, `FACE`, `SELF`) dan `arrivedTime` (JJ:MM) tiap siswa. `POST /attendance/check-in` menjawab `{ recorded, status, source }`; tanda yang sudah ada (milik siswa atau guru) tidak diubah, dan statusnya `LATE` bila lewat toleransi terlambat sekolah dari jam mulai pelajaran. `GET /attendance/recap` tanpa `from`/`to` mencakup tahun ajaran kelas sampai hari ini; rentang sampai 31 hari juga mengembalikan tanda per tanggal.
 
 ## Berkas
 

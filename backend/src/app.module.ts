@@ -20,6 +20,7 @@ import { AdmissionController } from './modules/admission.controller.js';
 import { CanteenController } from './modules/canteen.controller.js';
 import { ExamsController } from './modules/exams.controller.js';
 import { GateController, GuardianMessagesController } from './modules/gate.controller.js';
+import { LessonCheckInController } from './modules/check-in.controller.js';
 import { GradesController } from './modules/grades.controller.js';
 import { LeaveRequestsController } from './modules/leave-requests.controller.js';
 import { LibraryController } from './modules/library.controller.js';
@@ -68,6 +69,7 @@ import { StudentsService } from './students/students.service.js';
     CredentialsController,
     GateController,
     GuardianMessagesController,
+    LessonCheckInController,
     TeacherAttendanceController,
     ViolationsController,
     ...resources.map(resourceController),

@@ -210,7 +210,16 @@ function LiveContent({ student, bulletin }: { student: Student; bulletin: Bullet
           <StudentSummary student={student} />
         </Widget>
         <AttendanceWidget />
-        <Widget title="Jadwal Pelajaran Hari Ini" icon={CalendarDays} more={<MoreLink href="/m/jadwal" />}>
+        <Widget
+          title="Jadwal Pelajaran Hari Ini"
+          icon={CalendarDays}
+          more={
+            <span className="flex gap-4">
+              <MoreLink href="/m/absen-kelas" label="Absen Kelas" />
+              <MoreLink href="/m/jadwal" />
+            </span>
+          }
+        >
           <TodayLessons bulletin={bulletin} />
         </Widget>
       </div>

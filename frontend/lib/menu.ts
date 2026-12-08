@@ -36,6 +36,8 @@ import {
   Store,
   UserPlus,
   UserRound,
+  UserCheck,
+  UserCog,
   Users,
   UsersRound,
   Vote,
@@ -70,8 +72,6 @@ const sidebars: Record<Role, MenuSection[]> = {
       items: [
         item('Data Kelas', GraduationCap, '/kelas'),
         item('Data Siswa', Users, '/siswa'),
-        item('Absensi Siswa', CalendarCheck, '/m/absensi'),
-        item('Monitor Gerbang', DoorOpen, '/m/monitor-gerbang'),
         item('Data Siswa Akademik & Non Akademik', BookOpen, '/m/data-siswa'),
         item('Jadwal Libur & Agenda', CalendarDays, '/agenda'),
         item('Kerja Sama Sekolah', Handshake, '/m/kerja-sama'),
@@ -111,6 +111,7 @@ const sidebars: Record<Role, MenuSection[]> = {
       items: [
         item('Profil Siswa', UserRound, '/profil'),
         item('Absensi Siswa', ContactRound, '/m/absensi'),
+        item('Absen Kelas', UserCheck, '/m/absen-kelas'),
         item('Jadwal & Agenda', CalendarDays, '/agenda'),
         item('Ujian Sekolah', GraduationCap, '/m/ujian'),
         item('Nilai Akademik', GraduationCap, '/m/nilai'),
@@ -161,7 +162,8 @@ const groups: { title: string; pages: ReturnType<typeof page>[] }[] = [
   {
     title: 'Absensi & Gerbang',
     pages: [
-      page(all, 'Absensi', CalendarCheck, '/m/absensi'),
+      page(all, 'Absensi Siswa', CalendarCheck, '/m/absensi'),
+      page(['STUDENT'], 'Absen Kelas', UserCheck, '/m/absen-kelas'),
       page(all, 'Sakit & Izin', NotebookPen, '/m/izin'),
       page(['SCHOOL_ADMIN', 'TEACHER'], 'Absensi Guru', CalendarCheck, '/m/absensi-guru'),
       page(admin, 'Monitor Gerbang', DoorOpen, '/m/monitor-gerbang'),
@@ -193,6 +195,7 @@ const groups: { title: string; pages: ReturnType<typeof page>[] }[] = [
       page(staff, 'Data Kelas', GraduationCap, '/kelas'),
       page(staff, 'Data Siswa', Users, '/siswa'),
       page(admin, 'Data Guru', UsersRound, '/guru'),
+      page(admin, 'Wali Kelas', UserCog, '/m/wali-kelas'),
       page(['STUDENT'], 'Profil Siswa', UserRound, '/profil'),
       page(all, 'Data Akademik & Non Akademik', ContactRound, '/m/data-siswa'),
       page(admin, 'Kenaikan Kelas', ArrowUpFromLine, '/m/kenaikan-kelas'),

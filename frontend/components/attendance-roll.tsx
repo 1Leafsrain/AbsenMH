@@ -10,7 +10,7 @@ import { Field, Panel, Select, Status } from '@/components/ui-kit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, useApi } from '@/lib/api';
-import { type AttendanceStatus, type ClassChoices, type Roll, STATUSES, statusText } from '@/lib/attendance';
+import { type AttendanceStatus, type ClassChoices, type Roll, sourceText, STATUSES, statusText } from '@/lib/attendance';
 import type { Guardian } from '@/lib/types';
 
 const DAILY = 'daily';
@@ -135,6 +135,12 @@ function RollForm({ roll, classId, subjectId, onSaved }: { roll: Roll; classId: 
                   <p className="mr-auto min-w-40 text-sm">
                     <span className="font-semibold">{index + 1}. {student.fullName}</span>
                     <span className="text-muted-foreground"> · {student.studentNumber}</span>
+                    {student.source && student.source !== 'MANUAL' && (
+                      <span className="ml-2 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                        {sourceText[student.source]}
+                        {student.arrivedTime ? ` ${student.arrivedTime.replace(':', '.')}` : ''}
+                      </span>
+                    )}
                     {student.leave && (
                       <Link href="/m/izin" className="ml-2 text-xs font-semibold text-primary hover:underline">
                         {student.leave.status === 'APPROVED' ? `Pengajuan ${statusText[student.leave.kind].toLowerCase()} disetujui` : `Pengajuan ${statusText[student.leave.kind].toLowerCase()} menunggu`}

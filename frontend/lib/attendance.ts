@@ -3,6 +3,9 @@
 export const STATUSES = ['PRESENT', 'LATE', 'SICK', 'EXCUSED', 'ABSENT'] as const;
 export type AttendanceStatus = (typeof STATUSES)[number];
 export type LeaveKind = 'SICK' | 'EXCUSED';
+/** Who made a mark: a teacher by hand, a card at the gate, or the student checking in for a lesson. */
+export type AttendanceSource = 'MANUAL' | 'RFID' | 'FACE' | 'SELF';
+export const sourceText: Record<AttendanceSource, string> = { MANUAL: 'Diisi guru', RFID: 'Kartu di gerbang', FACE: 'Wajah di gerbang', SELF: 'Absen sendiri' };
 
 export const statusText: Record<AttendanceStatus, string> = {
   PRESENT: 'Hadir',
@@ -60,6 +63,9 @@ export interface Roll {
     studentNumber: string;
     status: AttendanceStatus | null;
     note: string | null;
+    source: AttendanceSource | null;
+    /** School-local HH:MM when the card was tapped or the student checked in. */
+    arrivedTime: string | null;
     leave: { kind: LeaveKind; status: 'PENDING' | 'APPROVED' } | null;
   }[];
 }

@@ -633,6 +633,8 @@ model SchoolSetting {
   departureStart   String? @map("departure_start")
   /// School-local HH:MM when the school day ends; leaving before it counts as leaving early.
   dismissalTime    String? @map("dismissal_time")
+  /// Students may mark themselves present for the lesson that is running. Off when phones are not allowed in class.
+  studentCheckIn   Boolean @default(false) @map("student_check_in")
 
   school School @relation(fields: [schoolId], references: [id])
 
@@ -1353,6 +1355,8 @@ enum AttendanceSource {
   MANUAL
   RFID
   FACE
+  /// The student checked in with their own account during the lesson.
+  SELF
 }
 
 enum TapResult {

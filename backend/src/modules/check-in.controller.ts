@@ -1,0 +1,139 @@
+// Students marking themselves present for the lesson that is running, when their school allows it. The subject's
+// teacher can still tick or correct the same roll call by hand. See ADR 0013.
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Post } from '@nestjs/common';
+import { z } from 'zod';
+import { audit } from '../audit/audit.js';
+import { actor, Auth, type AuthContext, Roles, tenant } from '../auth/context.js';
+import { day, localTime, minutesOf, schoolNow } from '../common/school-time.js';
+import { id } from '../common/schemas.js';
+import { Db, type Tx } from '../database/db.js';
+import { ownStudent } from './scopes.js';
+
+/** Check-in opens this many minutes before a lesson starts and closes when it ends. */
+export const OPENS_BEFORE_MINUTES = 10;
+
+const checkInSchema = z.strictObject({ lessonId: id });
+
+export type LessonState = 'UPCOMING' | 'OPEN' | 'CLOSED';
+
+/** Where a school-local clock time (HH:MM) falls against a lesson. */
+export function lessonState(time: string, lesson: { startTime: string; endTime: string }): LessonState {
+  const now = minutesOf(time);
+  if (now < minutesOf(lesson.startTime) - OPENS_BEFORE_MINUTES) return 'UPCOMING';
+  if (now > minutesOf(lesson.endTime)) return 'CLOSED';
+  return 'OPEN';
+}
+
+/** 1 = Monday ... 7 = Sunday, as lessons store it. */
+const weekdayOf = (date: Date) => date.getUTCDay() || 7;
+
+async function context(tx: Tx, auth: AuthContext) {
+  const { schoolId } = tenant(auth);
+  const student = await ownStudent(tx, auth);
+  const settings = await tx.schoolSetting.findUnique({ where: { schoolId }, select: { studentCheckIn: true, lateAfterMinutes: true } });
+  const now = await schoolNow(tx, schoolId);
+  const schoolClass = student.classId
+    ? await tx.schoolClass.findFirst({
+        where: { schoolId, id: student.classId },
+        select: { id: true, name: true, academicYear: { select: { startDate: true, endDate: true } } },
+      })
+    : null;
+  const inYear = !!schoolClass && now.today >= schoolClass.academicYear.startDate && now.today <= schoolClass.academicYear.endDate;
+  return { schoolId, student, schoolClass, inYear, enabled: settings?.studentCheckIn ?? false, lateAfterMinutes: settings?.lateAfterMinutes ?? 15, ...now };
+}
+
+@Controller('attendance/check-in')
+export class LessonCheckInController {
+  constructor(private readonly db: Db) {}
+
+  /** Today's lessons of the student's class, whether each is open for checking in, and what is already recorded. */
+  @Roles('STUDENT')
+  @Get()
+  today(@Auth() auth: AuthContext) {
+    return this.db.run(tenant(auth), async (tx) => {
+      const { schoolId, student, schoolClass, inYear, enabled, today, time, timezone } = await context(tx, auth);
+      const lessons = schoolClass
+        ? await tx.lesson.findMany({
+            where: { schoolId, classId: schoolClass.id, weekday: weekdayOf(today) },
+            select: { id: true, startTime: true, endTime: true, room: true, subject: { select: { id: true, name: true } }, teacher: { select: { fullName: true } } },
+            orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+          })
+        : [];
+      const marks = lessons.length
+        ? await tx.attendanceMark.findMany({
+            where: { schoolId, studentId: student.id, date: today, subjectId: { in: lessons.map((lesson) => lesson.subject.id) } },
+            select: { subjectId: true, status: true, source: true, arrivedAt: true },
+          })
+        : [];
+      const bySubject = new Map(marks.map((mark) => [mark.subjectId, mark]));
+      return {
+        enabled,
+        date: day(today),
+        time,
+        className: schoolClass?.name ?? null,
+        // Why no lesson can be checked into today, when that is the case for all of them.
+        blocked: !enabled
+          ? 'Sekolah tidak memakai absen mandiri. Absensi pelajaran diisi oleh guru pengajar.'
+          : !schoolClass
+            ? 'Anda belum terdaftar di kelas mana pun.'
+            : !inYear
+              ? 'Hari ini di luar tahun ajaran kelas Anda.'
+              : null,
+        lessons: lessons.map((lesson) => {
+          const mark = bySubject.get(lesson.subject.id);
+          return {
+            id: lesson.id,
+            subject: lesson.subject.name,
+            teacher: lesson.teacher.fullName,
+            startTime: lesson.startTime,
+            endTime: lesson.endTime,
+            room: lesson.room,
+            state: lessonState(time, lesson),
+            mark: mark ? { status: mark.status, source: mark.source, time: mark.arrivedAt ? localTime(mark.arrivedAt, timezone) : null } : null,
+          };
+        }),
+      };
+    });
+  }
+
+  /**
+   * Marks the student present (or late, past the school's grace period) for a lesson of their class that is running
+   * now. A mark that already exists, the student's own or the teacher's, is left as it is.
+   */
+  @Roles('STUDENT')
+  @Post()
+  @HttpCode(200)
+  checkIn(@Auth() auth: AuthContext, @Body({ schema: checkInSchema }) body: z.infer<typeof checkInSchema>) {
+    return this.db.run(tenant(auth), async (tx) => {
+      const { schoolId, student, schoolClass, inYear, enabled, lateAfterMinutes, today, time } = await context(tx, auth);
+      if (!enabled) throw new ForbiddenException('Sekolah tidak memakai absen mandiri. Absensi pelajaran diisi oleh guru pengajar.');
+      if (!schoolClass) throw new BadRequestException('Anda belum terdaftar di kelas mana pun.');
+      const lesson = await tx.lesson.findFirst({
+        where: { schoolId, id: body.lessonId, classId: schoolClass.id },
+        select: { id: true, weekday: true, startTime: true, endTime: true, subjectId: true },
+      });
+      if (!lesson) throw new NotFoundException('Pelajaran ini tidak ada di jadwal kelas Anda.');
+      if (lesson.weekday !== weekdayOf(today)) throw new BadRequestException('Pelajaran ini tidak dijadwalkan hari ini.');
+      if (!inYear) throw new BadRequestException('Hari ini di luar tahun ajaran kelas Anda.');
+      const state = lessonState(time, lesson);
+      if (state === 'UPCOMING') throw new BadRequestException(`Absen untuk pelajaran ini dibuka ${OPENS_BEFORE_MINUTES} menit sebelum pukul ${lesson.startTime}.`);
+      if (state === 'CLOSED') throw new BadRequestException('Pelajaran ini sudah selesai. Minta guru pengajar mengisi absensi Anda.');
+
+      const late = minutesOf(time) > minutesOf(lesson.startTime) + lateAfterMinutes;
+      const made = await tx.attendanceMark.createMany({
+        data: [{
+          schoolId, classId: schoolClass.id, studentId: student.id, subjectId: lesson.subjectId, date: today,
+          status: late ? 'LATE' : 'PRESENT', recordedByUserId: auth.userId, source: 'SELF', arrivedAt: new Date(),
+        }],
+        // One mark per student, subject and day: a second check-in, or the teacher's earlier tick, stays as it is.
+        skipDuplicates: true,
+      });
+      const mark = await tx.attendanceMark.findFirstOrThrow({
+        where: { schoolId, studentId: student.id, date: today, subjectId: lesson.subjectId },
+        select: { status: true, source: true },
+      });
+      if (made.count) await audit(tx, { ...actor(auth), action: 'attendance.check_in', targetType: 'lesson', targetId: lesson.id });
+      return { recorded: made.count === 1, status: mark.status, source: mark.source };
+    });
+  }
+}
