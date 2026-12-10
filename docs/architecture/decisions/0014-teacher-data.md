@@ -2,7 +2,7 @@
 
 - Status: Proposed (diterapkan di kode, menunggu persetujuan tim, 2026-12-08)
 - Mengubah sebagian [ADR 0011](0011-security-devices-conduct.md) (absensi guru) dan melengkapi [ADR 0013](0013-lesson-check-in.md) (penunjukan wali kelas).
-- Penomoran rencana bergeser lagi: penugasan guru menjadi ADR 0015 (migrasi `0013`), pembina ekskul menjadi ADR 0016 (migrasi `0014`).
+- Penomoran rencana bergeser lagi: bank soal memakai ADR 0015 (migrasi `0013`, lihat [ADR 0015](0015-question-papers.md)), jenis ujian memakai ADR 0016 (migrasi `0014` dan `0015`, lihat [ADR 0016](0016-exam-kinds.md)), penugasan guru menjadi ADR 0017 (migrasi `0016`), pembina ekskul menjadi ADR 0018 (migrasi `0017`).
 
 ## Konteks
 

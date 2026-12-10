@@ -7,9 +7,10 @@ import { Field, Form, PageTitle, Panel, Select, Status } from '@/components/ui-k
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, useApi } from '@/lib/api';
+import { gradeComponents } from '@/lib/grades';
 import type { Options } from '@/lib/school';
 
-const components = { ASSIGNMENT: 'Tugas', MIDTERM: 'UTS', FINAL: 'UAS' } as const;
+const components = gradeComponents;
 type Scores = Partial<Record<keyof typeof components, number>> & { average: number | null };
 
 export default function Grades() {

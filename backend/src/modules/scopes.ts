@@ -27,6 +27,15 @@ export function classesOf(auth: AuthContext): Prisma.SchoolClassWhereInput {
   }
 }
 
+/**
+ * Subjects a member works with in the question bank: every subject for administrators, the subjects on a teacher's
+ * timetable for teachers. Teaching assignments (planned) will replace the timetable here and in assertTeaches.
+ */
+export function subjectsOf(auth: AuthContext): Prisma.SubjectWhereInput {
+  const { schoolId } = tenant(auth);
+  return roleOf(auth) === 'SCHOOL_ADMIN' ? { schoolId } : { schoolId, lessons: { some: { teacher: { userId: auth.userId } } } };
+}
+
 /** Class material goes to its class; teaching modules are shared between teachers only. */
 export function materialsVisibleTo(auth: AuthContext): Prisma.MaterialWhereInput {
   const school = wholeSchool(auth);

@@ -2,7 +2,7 @@
 
 - Status: Proposed (diterapkan di kode, menunggu persetujuan tim, 2026-12-08)
 - Melanjutkan [ADR 0009](0009-manual-attendance.md) (absensi manual) dan [ADR 0012](0012-gate-attendance-and-guardian-outbox.md) (absensi gerbang).
-- Penomoran rencana bergeser: hari sekolah memakai migrasi `0012` (ADR 0012), data guru memakai ADR 0014, penugasan guru menjadi migrasi `0013` dan ADR 0015, pembina ekskul menjadi migrasi `0014` dan ADR 0016.
+- Penomoran rencana bergeser: hari sekolah memakai migrasi `0012` (ADR 0012), data guru memakai ADR 0014, penugasan guru menjadi migrasi `0013` dan ADR 0015, pembina ekskul menjadi migrasi `0014` dan ADR 0016. Diperbarui di [ADR 0015](0015-question-papers.md): bank soal memakai migrasi `0013`, dan [ADR 0016](0016-exam-kinds.md): jenis ujian memakai migrasi `0014` dan `0015`, jadi penugasan guru menjadi migrasi `0016` dan ADR 0017, pembina ekskul migrasi `0017` dan ADR 0018.
 
 ## Konteks
 

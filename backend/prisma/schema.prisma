@@ -79,6 +79,7 @@ model School {
   lessons           Lesson[]
   materials         Material[]
   questions         Question[]
+  questionSets      QuestionSet[]
   exams             Exam[]
   grades            Grade[]
   settings          SchoolSetting?
@@ -395,8 +396,17 @@ enum MaterialKind {
   MODULE
 }
 
+/// ASSIGNMENT: tugas, entered by hand. DAILY: the average of the semester's daily exams. MIDTERM: UTS. FINAL: UAS.
 enum GradeComponent {
   ASSIGNMENT
+  DAILY
+  MIDTERM
+  FINAL
+}
+
+/// What an exam counts for on the report card: a daily exam (ulangan harian), UTS or UAS.
+enum ExamKind {
+  DAILY
   MIDTERM
   FINAL
 }
@@ -436,7 +446,8 @@ model Subject {
   exams     Exam[]
   grades    Grade[]
 
-  attendance AttendanceMark[]
+  attendance   AttendanceMark[]
+  questionSets QuestionSet[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, code])
@@ -494,12 +505,40 @@ model Material {
   @@map("materials")
 }
 
+/// A question paper made at once, like one form: the question bank lists these per subject. Its questions always
+/// carry its subject and grade (composite foreign key, cascaded when the grade changes).
+model QuestionSet {
+  id           String   @id @default(uuid()) @db.Uuid
+  schoolId     String   @map("school_id") @db.Uuid
+  subjectId    String   @map("subject_id") @db.Uuid
+  gradeLevel   Int      @map("grade_level")
+  /// What the paper is written for: a daily exam, UTS or UAS. A label for finding papers; each exam still has its own kind.
+  kind         ExamKind
+  title        String
+  description  String?
+  authorUserId String   @map("author_user_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  school    School     @relation(fields: [schoolId], references: [id])
+  subject   Subject    @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  questions Question[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, id, subjectId, gradeLevel])
+  @@index([schoolId, subjectId])
+  @@map("question_sets")
+}
+
 /// Options and answer are filled for CHOICE and empty for ESSAY (enforced by a CHECK constraint).
 model Question {
   id           String       @id @default(uuid()) @db.Uuid
   schoolId     String       @map("school_id") @db.Uuid
   subjectId    String       @map("subject_id") @db.Uuid
   gradeLevel   Int          @map("grade_level")
+  /// The paper the question belongs to, and its place there (from 1).
+  setId        String       @map("set_id") @db.Uuid
+  position     Int
   kind         QuestionKind @default(CHOICE)
   prompt       String
   optionA      String?      @map("option_a")
@@ -512,11 +551,13 @@ model Question {
 
   school      School         @relation(fields: [schoolId], references: [id])
   subject     Subject        @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  set         QuestionSet    @relation(fields: [schoolId, setId, subjectId, gradeLevel], references: [schoolId, id, subjectId, gradeLevel], onUpdate: Cascade)
   exams       ExamQuestion[]
   essayScores EssayScore[]
 
   @@unique([schoolId, id])
   @@index([schoolId, subjectId])
+  @@index([schoolId, setId, position])
   @@map("questions")
 }
 
@@ -524,6 +565,9 @@ model Exam {
   id           String   @id @default(uuid()) @db.Uuid
   schoolId     String   @map("school_id") @db.Uuid
   title        String
+  kind         ExamKind
+  /// The semester (1 or 2) of the class's academic year the exam counts for.
+  semester     Int
   subjectId    String   @map("subject_id") @db.Uuid
   classId      String   @map("class_id") @db.Uuid
   date         DateTime @db.Date
@@ -617,6 +661,7 @@ model SchoolSetting {
 
   /// Percentages for the final grade; all empty means equal weights.
   weightAssignment Int?    @map("weight_assignment")
+  weightDaily      Int?    @map("weight_daily")
   weightMidterm    Int?    @map("weight_midterm")
   weightFinal      Int?    @map("weight_final")
   passingScore     Int?    @map("passing_score")

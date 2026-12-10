@@ -14,7 +14,7 @@ Platform manajemen sekolah multi-tenant dengan target awal 10.000 siswa. Nama pr
 - Pengumuman dan agenda sekolah (kegiatan, rapat, ujian, hari libur): Admin Sekolah menulis, ubah, dan hapus; guru, siswa, dan orang tua membaca yang ditujukan kepada mereka. Tampil juga di dashboard.
 - Kelas dan siswa: jurusan, ubah dan hapus kelas, foto siswa, impor siswa dari template Excel dengan pilihan kelas berupa dropdown (CSV juga diterima). Tiap siswa baru otomatis mendapat nomor kartu RFID, yang bisa diunduh sebagai Excel untuk dicetak atau ditulis ke kartu.
 - Pembelajaran: mata pelajaran, jadwal pelajaran dan mengajar, materi dan tugas dengan berkas, pengumpulan dan penilaian tugas, modul guru.
-- Ujian dan nilai: bank soal pilihan ganda dan esai, ujian bertoken dengan simpan otomatis, pantauan pengawas, penilaian esai, nilai ujian yang bisa disalin ke buku nilai, bobot nilai, leger, rapor siap cetak dengan kehadiran per semester (setelah admin mengisi awal semester 2), kartu ujian.
+- Ujian dan nilai: bank soal per mata pelajaran berisi paket soal pilihan ganda dan esai yang dibuat seperti formulir, ujian bertoken dengan simpan otomatis, pantauan pengawas, penilaian esai, jenis ujian (Ujian Harian, UTS, UAS) per semester yang menentukan kolom buku nilai (Harian = rata-rata ujian harian), bobot nilai empat komponen, leger, rapor siap cetak dengan kehadiran per semester (setelah admin mengisi awal semester 2), kartu ujian.
 - Absensi: dicentang manual oleh guru (harian dan per mapel), sakit/izin dengan lampiran surat dan pembatalan setelah disetujui, riwayat koreksi absensi untuk staf, rekap dengan cetak dan unduhan Excel, lembar absen bulanan, kabar ke wali lewat tautan WhatsApp.
 - Administrasi: data akademik dan non-akademik, kenaikan kelas, WhatsApp wali lewat tautan, PPDB dengan formulir publik, arsip, tagihan dengan unggah bukti bayar dan kuitansi.
 - Layanan: e-perpustakaan dengan peminjaman, pesanan e-kantin dengan stok porsi, pemilihan digital, konseling, ekstrakurikuler, prestasi, tata tertib, kerja sama, notifikasi dengan tanda sudah dibaca, ganti kata sandi.
@@ -116,11 +116,6 @@ pnpm build
 | `scripts/` | Skrip pengembangan |
 | `tests/` | Tes end-to-end dan load lintas aplikasi (masih kosong) |
 | `docs/` | [Kebutuhan](docs/requirements/README.md), [arsitektur](docs/architecture/README.md), [database](docs/database/README.md), [API](docs/api/README.md) |
-| `.claude/skills/` | Skill Claude Code tingkat proyek |
-
-## Claude Code
-
-Jalankan Claude Code dari folder root proyek ini agar skill proyek terbaca. Aturan proyek ada di [CLAUDE.md](CLAUDE.md). Asal dan lisensi skill ada di [.claude/skills/SOURCES.md](.claude/skills/SOURCES.md).
 
 ## Kolaborasi (dua developer)
 

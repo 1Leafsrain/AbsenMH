@@ -35,6 +35,13 @@ async function created(who: string, url: string, body: object) {
   return response.body.data.id as string;
 }
 
+/** A question paper with the given questions, and the ids of its questions in order. */
+async function paper(who: string, subjectId: string, questions: object[]) {
+  const paperId = await created(who, '/question-sets', { subjectId, gradeLevel: 10, kind: 'DAILY', title: 'Paket uji', questions });
+  const response = await get(who, `/question-sets/${paperId}`);
+  return { paperId, questionIds: response.body.data.questions.map((row: { id: string }) => row.id) as string[] };
+}
+
 async function signIn(who: string, email: string, secret = password) {
   const response = await request(server()).post('/v1/auth/login').set('Origin', ORIGIN).send({ email, password: secret });
   if (response.status === 200) cookies[who] = response.headers['set-cookie'][0].split(';')[0];
@@ -45,8 +52,8 @@ const schoolDay = (offset = 0) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(Date.now() + offset * 86_400_000));
 
 const subjectIds: Record<string, string> = {};
-const question = (subjectId: string, answer = 'A') => ({
-  subjectId, gradeLevel: 10, prompt: 'Berapa satu tambah satu?', optionA: 'Dua', optionB: 'Tiga', optionC: 'Empat', optionD: 'Lima', answer,
+const question = (answer = 'A') => ({
+  kind: 'CHOICE', prompt: 'Berapa satu tambah satu?', optionA: 'Dua', optionB: 'Tiga', optionC: 'Empat', optionD: 'Lima', answer,
 });
 
 /** A valid body for every plain resource, using the ids of the given school. */
@@ -56,7 +63,6 @@ function payloads(school: School, subjectId: string) {
     subjects: { code: 'BIO', name: 'Biologi' },
     lessons: { classId: school.homeroom.id, subjectId, teacherId: school.teacher.id, weekday: 3, startTime: '07:00', endTime: '08:00' },
     materials: { kind: 'MATERIAL', title: 'Bab 1', subjectId, classId: school.homeroom.id },
-    questions: question(subjectId),
     'student-records': { studentId: school.students[0].id, kind: 'ACADEMIC', title: 'Catatan', date: schoolDay() },
     applicants: { fullName: 'Calon Siswa' },
     'archive-documents': { title: 'Surat', category: 'Surat keluar', date: schoolDay() },
@@ -132,10 +138,10 @@ describe('isolation of every school module', () => {
   it('lets only administrators write the plain records that are theirs', async () => {
     const own = payloads(a, subjectIds.a);
     for (const [path, body] of Object.entries(own)) {
-      if (path === 'materials' || path === 'questions') continue;
+      if (path === 'materials') continue;
       for (const who of ['teacher', 'student', 'guardian']) expect([path, who, (await post(who, `/${path}`, body)).status]).toEqual([path, who, 403]);
     }
-    expect((await get('student', '/questions')).status).toBe(403);
+    expect((await get('student', '/question-sets/subjects')).status).toBe(403);
     expect((await get('student', '/applicants')).status).toBe(403);
     expect((await get('teacher', '/archive-documents')).status).toBe(403);
   });
@@ -165,12 +171,13 @@ describe('teaching', () => {
 describe('exams', () => {
   let examId: string;
   let questionIds: string[];
+  let paperId: string;
   let token: string;
 
   beforeAll(async () => {
-    questionIds = [await created('teacher', '/questions', question(subjectIds.a, 'A')), await created('teacher', '/questions', question(subjectIds.a, 'B'))];
+    ({ paperId, questionIds } = await paper('teacher', subjectIds.a, [question('A'), question('B')]));
     const response = await post('teacher', '/exams', {
-      title: 'Ulangan', subjectId: subjectIds.a, classId: a.homeroom.id, date: schoolDay(), startTime: '00:00', endTime: '23:59', questionIds,
+      title: 'Ulangan', kind: 'DAILY', semester: 1, subjectId: subjectIds.a, classId: a.homeroom.id, date: schoolDay(), startTime: '00:00', endTime: '23:59', questionIds,
     });
     expect(response.status).toBe(201);
     ({ id: examId, token } = response.body.data);
@@ -197,7 +204,9 @@ describe('exams', () => {
     const results = (await get('teacher', `/exams/${examId}/results`)).body.data.rows;
     expect(results.map((row: { fullName: string; score: number | null }) => [row.fullName, row.score])).toEqual([['Ayu', 50], ['Budi', null]]);
     expect((await del('teacher', `/exams/${examId}`)).status).toBe(409);
-    expect((await del('teacher', `/questions/${questionIds[0]}`)).status).toBe(409);
+    // A question in an exam stays in its paper.
+    expect((await put('teacher', `/question-sets/${paperId}`, { gradeLevel: 10, kind: 'DAILY', title: 'Paket uji', questions: [{ id: questionIds[1], ...question('B') }] })).status).toBe(409);
+    expect((await del('teacher', `/question-sets/${paperId}`)).status).toBe(409);
   });
 
   it('prints exam cards without the token', async () => {

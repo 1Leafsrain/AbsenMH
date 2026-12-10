@@ -56,7 +56,9 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `POST, PUT, DELETE` untuk daftar di atas | A |
 | `GET /materials` | A, G (miliknya dan semua modul), S dan W (materi dan tugas kelasnya) |
 | `POST, PUT, DELETE /materials` | A, G (miliknya, hanya kelas dan mapel yang diajar) |
-| `GET, POST, PUT, DELETE /questions` | A, G (miliknya, hanya mapel yang diajar) |
+| `GET /question-sets/subjects` (menu Bank Soal: mapel beserta jumlah paket dan soal) | A (semua mapel), G (mapel di jadwal mengajarnya) |
+| `GET /question-sets?subjectId=`, `GET /question-sets/:id` | A (semua paket), G (paket miliknya, hanya mapel yang diajar) |
+| `POST /question-sets`, `PUT, DELETE /question-sets/:id` (paket dan soalnya disimpan sekaligus; paket wajib membawa `kind` `DAILY`/`MIDTERM`/`FINAL`; soal yang dipakai ujian tidak bisa dihapus atau diganti jenisnya) | A, G (miliknya, hanya mapel yang diajar) |
 | `GET /student-records` | A, G (kelas perwalian), S dan W (miliknya) |
 | `POST, PUT, DELETE /student-records`; `/applicants`; `/archive-documents` | A |
 | `GET /partnerships` / ubah | A, G / A |
@@ -65,7 +67,8 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `GET /extracurriculars/:id/members` | A, G |
 | `POST /extracurriculars/:id/members`, `DELETE .../members/:studentId` | A, S (hanya dirinya; `me`) |
 | `GET /exams` | A, G (kelas yang diampu), S (kelasnya, tanpa token) |
-| `POST, PUT, DELETE /exams`, `GET /exams/:id`, `GET /exams/:id/results` | A, G |
+| `POST, PUT, DELETE /exams`, `GET /exams/:id`, `GET /exams/:id/results` (ujian wajib membawa `kind` `DAILY`/`MIDTERM`/`FINAL` dan `semester` 1 atau 2) | A, G |
+| `POST /exams/:id/to-grades` (`{ overwrite }`; kolom dan semester mengikuti ujian, Harian = rata-rata Ujian Harian semester itu yang sudah selesai) | A, G (mapel yang diajar) |
 | `GET /exams/:id/monitor`, `POST /exams/:id/collect` | A, G |
 | `GET /exams/:id/essays`, `PUT /exams/:id/essay-scores` | A, G |
 | `POST /exams/:id/open`, `POST /exams/:id/save`, `POST /exams/:id/submit` | S |
@@ -84,7 +87,7 @@ SA = Super Admin, A = Admin Sekolah, G = Guru, S = Siswa, W = Orang tua/wali.
 | `POST /students/import`, `PUT /students/:id/photo` | A |
 | `GET /report-cards/choices`, `GET /report-cards` | A, G (kelas perwalian), S dan W (miliknya) |
 | `PUT /report-cards/note` | A, G (wali kelas) |
-| `GET /settings/grading` / ubah | A, G, S, W / A |
+| `GET /settings/grading` / ubah (bobot tugas, harian, UTS, UAS: keempatnya berjumlah 100 atau semuanya kosong) | A, G, S, W / A |
 | `GET, PUT /settings/admission` | A |
 | `GET /settings/payment` / ubah | A, S, W / A |
 | `GET /submissions` / `PUT /materials/:id/submission` | S, W / S |

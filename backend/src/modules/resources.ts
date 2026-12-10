@@ -150,51 +150,6 @@ const materials: Resource = {
   },
 };
 
-const questions: Resource = {
-  path: 'questions',
-  model: 'question',
-  read: STAFF,
-  write: STAFF,
-  schema: z
-    .strictObject({
-      subjectId: id,
-      gradeLevel: grade,
-      kind: z.enum(['CHOICE', 'ESSAY']).default('CHOICE'),
-      prompt: text(2000),
-      optionA: text(300).optional(),
-      optionB: text(300).optional(),
-      optionC: text(300).optional(),
-      optionD: text(300).optional(),
-      answer: z.enum(['A', 'B', 'C', 'D']).optional(),
-    })
-    .refine(
-      (question) => {
-        const parts = [question.optionA, question.optionB, question.optionC, question.optionD, question.answer];
-        return parts.every((part) => (part === undefined) === (question.kind === 'ESSAY'));
-      },
-      { message: 'Pilihan ganda wajib punya empat pilihan dan kunci; esai tanpa keduanya.' },
-    ),
-  optional: ['optionA', 'optionB', 'optionC', 'optionD', 'answer'],
-  orderBy: [{ createdAt: 'desc' }],
-  filters: { subjectId: { schema: id, where: (subjectId) => ({ subjectId }) } },
-  visible: ownWork,
-  editable: ownWork,
-  onCreate: author,
-  select: () => ({
-    id: true, subjectId: true, gradeLevel: true, kind: true, prompt: true, optionA: true, optionB: true, optionC: true,
-    optionD: true, answer: true, subject: byName('name'),
-  }),
-  check: async (tx, auth, question, existingId) => {
-    await assertTeaches(tx, auth, question.subjectId);
-    if (!existingId) return;
-    // Submitted answers were collected for the old kind.
-    const used = await tx.question.count({
-      where: { ...wholeSchool(auth), id: existingId, kind: { not: question.kind }, exams: { some: {} } },
-    });
-    if (used) throw new ConflictException('Jenis soal yang sudah dipakai ujian tidak dapat diubah.');
-  },
-};
-
 const studentRecords: Resource = {
   path: 'student-records',
   model: 'studentRecord',
@@ -408,6 +363,6 @@ const elections: Resource = {
 };
 
 export const resources: Resource[] = [
-  majors, subjects, lessons, materials, questions, studentRecords, applicants, archiveDocuments, books, canteenItems,
+  majors, subjects, lessons, materials, studentRecords, applicants, archiveDocuments, books, canteenItems,
   achievements, schoolRules, partnerships, extracurriculars, elections,
 ];

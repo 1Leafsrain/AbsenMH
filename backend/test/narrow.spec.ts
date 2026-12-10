@@ -38,6 +38,13 @@ async function created(who: string, url: string, body: object) {
   expect([url, response.status, response.body.error?.message]).toEqual([url, 201, undefined]);
   return response.body.data.id as string;
 }
+
+/** A question paper with the given questions, and the ids of its questions in order. */
+async function paper(who: string, subjectId: string, questions: object[]) {
+  const paperId = await created(who, '/question-sets', { subjectId, gradeLevel: 10, kind: 'DAILY', title: 'Paket uji', questions });
+  const response = await get(who, `/question-sets/${paperId}`);
+  return { paperId, questionIds: response.body.data.questions.map((row: { id: string }) => row.id) as string[] };
+}
 async function data(call: request.Test) {
   const response = await call;
   expect([response.status, response.body.error?.message]).toEqual([200, undefined]);
@@ -213,35 +220,64 @@ describe('exam scores into the grade book', () => {
   };
 
   it('copies the finished scores once the exam is over, and never replaces a different grade unasked', async () => {
-    questionId = await created('mapel', '/questions', {
-      subjectId: ids.subject, gradeLevel: 10, prompt: 'Pilih', optionA: 'a', optionB: 'b', optionC: 'c', optionD: 'd', answer: 'B',
-    });
+    [questionId] = (await paper('mapel', ids.subject, [{ kind: 'CHOICE', prompt: 'Pilih', optionA: 'a', optionB: 'b', optionC: 'c', optionD: 'd', answer: 'B' }])).questionIds;
     const exam = await post('mapel', '/exams', {
-      title: 'UTS Matematika', subjectId: ids.subject, classId: a.homeroom.id, date: schoolDay(), startTime: '00:00', endTime: '23:59', questionIds: [questionId],
+      title: 'UTS Matematika', kind: 'MIDTERM', semester: 1, subjectId: ids.subject, classId: a.homeroom.id, date: schoolDay(), startTime: '00:00', endTime: '23:59', questionIds: [questionId],
     });
     ({ id: examId, token } = exam.body.data);
     await post('student', `/exams/${examId}/open`, { token });
     expect([200, 201]).toContain(await status(post('student', `/exams/${examId}/submit`, { token, answers: { [questionId]: 'B' } })));
 
-    const body = { component: 'MIDTERM', semester: 1 };
+    const body = {};
+    const done = (replaced: number) => ({ written: 1, waiting: 0, replaced, component: 'MIDTERM', semester: 1 });
     expect(await status(post('mapel', `/exams/${examId}/to-grades`, body))).toBe(409);
     await db.run({ schoolId: a.schoolId }, (tx) => tx.exam.updateMany({ where: { id: examId }, data: { date: new Date(schoolDay(-1)) } }));
 
     expect(await status(post('student', `/exams/${examId}/to-grades`, body))).toBe(403);
     expect(await status(post('teacher', `/exams/${examId}/to-grades`, body))).toBe(404);
     expect(await status(post('adminB', `/exams/${examId}/to-grades`, body))).toBe(404);
-    expect(await status(post('mapel', `/exams/${examId}/to-grades`, { ...body, semester: 3 }))).toBe(400);
-    expect(await data(post('mapel', `/exams/${examId}/to-grades`, body))).toEqual({ written: 1, waiting: 0, replaced: 0 });
+    // The column comes from the exam's kind and semester; the caller cannot pick another one.
+    expect(await status(post('mapel', `/exams/${examId}/to-grades`, { component: 'FINAL' }))).toBe(400);
+    expect(await data(post('mapel', `/exams/${examId}/to-grades`, body))).toEqual(done(0));
     expect(await grade()).toBe(100);
     // The same scores again change nothing and are not a conflict.
-    expect(await data(post('mapel', `/exams/${examId}/to-grades`, body))).toEqual({ written: 1, waiting: 0, replaced: 0 });
+    expect(await data(post('mapel', `/exams/${examId}/to-grades`, body))).toEqual(done(0));
 
     const entered = { classId: a.homeroom.id, studentId: a.students[0].id, subjectId: ids.subject, semester: 1, component: 'MIDTERM', score: 80 };
     expect(await status(put('admin', '/grades', entered))).toBe(200);
     expect(await status(post('mapel', `/exams/${examId}/to-grades`, body))).toBe(409);
     expect(await grade()).toBe(80);
-    expect(await data(post('mapel', `/exams/${examId}/to-grades`, { ...body, overwrite: true }))).toEqual({ written: 1, waiting: 0, replaced: 1 });
+    expect(await data(post('mapel', `/exams/${examId}/to-grades`, { ...body, overwrite: true }))).toEqual(done(1));
     expect(await grade()).toBe(100);
+  });
+
+  it('refuses an exam without a kind or with a semester other than 1 or 2', async () => {
+    const exam = { title: 'Kuis', subjectId: ids.subject, classId: a.homeroom.id, date: schoolDay(), startTime: '00:00', endTime: '23:59', questionIds: [questionId] };
+    expect(await status(post('mapel', '/exams', { ...exam, semester: 1 }))).toBe(400);
+    expect(await status(post('mapel', '/exams', { ...exam, kind: 'QUIZ', semester: 1 }))).toBe(400);
+    expect(await status(post('mapel', '/exams', { ...exam, kind: 'DAILY', semester: 3 }))).toBe(400);
+  });
+
+  it('fills the daily column with the average of the semester\'s daily exams that are over', async () => {
+    const daily = async (semester: number, answer: string, over = true) => {
+      const created = (await post('mapel', '/exams', {
+        title: 'Ulangan Harian', kind: 'DAILY', semester, subjectId: ids.subject, classId: a.homeroom.id, date: schoolDay(), startTime: '00:00', endTime: '23:59', questionIds: [questionId],
+      })).body.data;
+      await post('student', `/exams/${created.id}/open`, { token: created.token });
+      await post('student', `/exams/${created.id}/submit`, { token: created.token, answers: { [questionId]: answer } });
+      if (over) await db.run({ schoolId: a.schoolId }, (tx) => tx.exam.updateMany({ where: { id: created.id }, data: { date: new Date(schoolDay(-1)) } }));
+      return created.id as string;
+    };
+    const first = await daily(1, 'B');
+    await daily(1, 'A');
+    // Not counted: a daily exam of the other semester, and one that is still running.
+    await daily(2, 'A');
+    await daily(1, 'A', false);
+    const result = await data(post('mapel', `/exams/${first}/to-grades`, {}));
+    expect(result).toEqual({ written: 1, waiting: 0, replaced: 0, component: 'DAILY', semester: 1 });
+    const leger = await data(get('admin', `/grades/leger?classId=${a.homeroom.id}&semester=1`));
+    const ayu = leger.rows.find((row: { fullName: string }) => row.fullName === 'Ayu').subjects[ids.subject];
+    expect([ayu.DAILY, ayu.MIDTERM]).toEqual([50, 100]);
   });
 });
 

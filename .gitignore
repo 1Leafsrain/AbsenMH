@@ -58,10 +58,6 @@ npm-debug.log*
 Thumbs.db
 .DS_Store
 
-# Claude Code personal files (project skills ARE committed)
-CLAUDE.local.md
-.claude/settings.local.json
-
 # Infrastructure state
 *.tfstate
 *.tfstate.*

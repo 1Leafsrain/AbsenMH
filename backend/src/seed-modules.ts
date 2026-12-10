@@ -55,16 +55,24 @@ export async function seedReferenceModules(db: Db, domain: string) {
       ['Setengah dari 3/4 adalah', '3/2', '3/6', '6/4', '3/8', 'D'],
       ['Keliling persegi dengan sisi 6 cm adalah', '24 cm', '36 cm', '12 cm', '18 cm', 'A'],
     ];
+    const paper = await tx.questionSet.create({
+      data: { schoolId, subjectId: math, gradeLevel: schoolClass.gradeLevel, kind: 'DAILY', title: 'Latihan Bilangan dan Bangun Datar', description: 'Contoh paket soal pilihan ganda.', authorUserId: author },
+    });
     const questions = [];
-    for (const [prompt, optionA, optionB, optionC, optionD, answer] of prompts) {
-      questions.push(await tx.question.create({ data: { schoolId, subjectId: math, gradeLevel: schoolClass.gradeLevel, prompt, optionA, optionB, optionC, optionD, answer, authorUserId: author } }));
+    for (const [index, [prompt, optionA, optionB, optionC, optionD, answer]] of prompts.entries()) {
+      questions.push(
+        await tx.question.create({
+          data: { schoolId, subjectId: math, gradeLevel: schoolClass.gradeLevel, setId: paper.id, position: index + 1, prompt, optionA, optionB, optionC, optionD, answer, authorUserId: author },
+        }),
+      );
     }
     const exams = [
-      { title: 'Ulangan Harian Matematika', offset: 0, startTime: '00:00', endTime: '23:59', token: 'CONTOH' },
-      { title: 'Ujian Semester Ganjil Matematika', offset: 9, startTime: '07:00', endTime: '09:00', token: 'SEMUA1' },
+      { title: 'Ulangan Harian Matematika', kind: 'DAILY' as const, offset: 0, startTime: '00:00', endTime: '23:59', token: 'CONTOH' },
+      { title: 'Ujian Semester Ganjil Matematika', kind: 'FINAL' as const, offset: 9, startTime: '07:00', endTime: '09:00', token: 'SEMUA1' },
     ];
     for (const { offset, ...exam } of exams) {
-      const created = await tx.exam.create({ data: { ...exam, schoolId, subjectId: math, classId: schoolClass.id, date: date(offset), authorUserId: author } });
+      // Semester 1, like the sample grades below.
+      const created = await tx.exam.create({ data: { ...exam, semester: 1, schoolId, subjectId: math, classId: schoolClass.id, date: date(offset), authorUserId: author } });
       await tx.examQuestion.createMany({ data: questions.map((question, position) => ({ schoolId, examId: created.id, questionId: question.id, position })) });
     }
 

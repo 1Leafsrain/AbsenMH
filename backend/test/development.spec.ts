@@ -45,6 +45,13 @@ async function created(who: string, url: string, body: object) {
   expect([url, response.status, response.body.error?.message]).toEqual([url, 201, undefined]);
   return response.body.data.id as string;
 }
+
+/** A question paper with the given questions, and the ids of its questions in order. */
+async function paper(who: string, subjectId: string, questions: object[]) {
+  const paperId = await created(who, '/question-sets', { subjectId, gradeLevel: 10, kind: 'DAILY', title: 'Paket uji', questions });
+  const response = await get(who, `/question-sets/${paperId}`);
+  return { paperId, questionIds: response.body.data.questions.map((row: { id: string }) => row.id) as string[] };
+}
 async function uploaded(who: string, purpose: string, name: string, content: Buffer) {
   const response = await upload(who, purpose, name, content);
   expect([name, response.status, response.body.error?.message]).toEqual([name, 201, undefined]);
@@ -174,13 +181,13 @@ describe('supervised exams with essays', () => {
   let token: string;
   let choice: string;
   let essay: string;
-  const window = () => ({ subjectId: ids.subject, classId: a.homeroom.id, date: schoolDay(), startTime: '00:00', endTime: '23:59' });
+  const window = () => ({ kind: 'MIDTERM', semester: 1, subjectId: ids.subject, classId: a.homeroom.id, date: schoolDay(), startTime: '00:00', endTime: '23:59' });
 
   it('saves the draft, restores it and shows the supervisor what happens', async () => {
-    const base = { subjectId: ids.subject, gradeLevel: 10 };
-    choice = await created('teacher', '/questions', { ...base, prompt: 'Pilih', optionA: 'a', optionB: 'b', optionC: 'c', optionD: 'd', answer: 'B' });
-    expect(await status(post('teacher', '/questions', { ...base, kind: 'ESSAY', prompt: 'Jelaskan', answer: 'A' }))).toBe(400);
-    essay = await created('teacher', '/questions', { ...base, kind: 'ESSAY', prompt: 'Jelaskan' });
+    const choiceQuestion = { kind: 'CHOICE', prompt: 'Pilih', optionA: 'a', optionB: 'b', optionC: 'c', optionD: 'd', answer: 'B' };
+    const base = { subjectId: ids.subject, gradeLevel: 10, kind: 'DAILY', title: 'UTS' };
+    expect(await status(post('teacher', '/question-sets', { ...base, questions: [{ kind: 'ESSAY', prompt: 'Jelaskan', answer: 'A' }] }))).toBe(400);
+    [choice, essay] = (await paper('teacher', ids.subject, [choiceQuestion, { kind: 'ESSAY', prompt: 'Jelaskan' }])).questionIds;
     const response = await post('teacher', '/exams', { title: 'UTS', ...window(), questionIds: [choice, essay] });
     ({ id: examId, token } = response.body.data);
     const opened = (await post('student', `/exams/${examId}/open`, { token })).body.data;
@@ -228,9 +235,12 @@ describe('supervised exams with essays', () => {
 
 describe('weighted grades and report cards', () => {
   it('applies the school weights', async () => {
-    expect(await status(put('admin', '/settings/grading', { weightAssignment: 50, weightMidterm: 30, weightFinal: 30 }))).toBe(400);
+    expect(await status(put('admin', '/settings/grading', { weightAssignment: 10, weightDaily: 10, weightMidterm: 30, weightFinal: 30 }))).toBe(400);
+    // All four weights or none: the three of the old grade book are no longer enough.
+    expect(await status(put('admin', '/settings/grading', { weightAssignment: 20, weightMidterm: 30, weightFinal: 50 }))).toBe(400);
     expect(await status(put('teacher', '/settings/grading', {}))).toBe(403);
-    expect(await status(put('admin', '/settings/grading', { weightAssignment: 20, weightMidterm: 30, weightFinal: 50, passingScore: 80 }))).toBe(200);
+    expect(await status(put('admin', '/settings/grading', { weightAssignment: 10, weightDaily: 10, weightMidterm: 30, weightFinal: 50, passingScore: 80 }))).toBe(200);
+    expect((await get('admin', '/settings/grading')).body.data.weightDaily).toBe(10);
     expect((await get('adminB', '/settings/grading')).body.data.weightFinal).toBeNull();
     const grade = { classId: a.homeroom.id, studentId: a.students[0].id, subjectId: ids.subject, semester: 1 };
     await put('teacher', '/grades', { ...grade, component: 'MIDTERM', score: 60 });

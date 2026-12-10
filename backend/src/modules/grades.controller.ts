@@ -9,7 +9,7 @@ import { studentsVisibleTo } from '../students/students.service.js';
 import { gradingRules, mean, type Scores, withAverage } from './grading.js';
 import { assertTeaches, classesOf, roleOf, STAFF, wholeSchool } from './scopes.js';
 
-const component = z.enum(['ASSIGNMENT', 'MIDTERM', 'FINAL']);
+const component = z.enum(['ASSIGNMENT', 'DAILY', 'MIDTERM', 'FINAL']);
 const legerSchema = z.strictObject({ classId: id, semester: z.coerce.number().int().min(1).max(2) });
 const gradeSchema = z.strictObject({
   classId: id,

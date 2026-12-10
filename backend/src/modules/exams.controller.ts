@@ -12,12 +12,15 @@ import { date, id, text } from '../common/schemas.js';
 import { perSession } from '../common/throttle.js';
 import { Db, type Tx } from '../database/db.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { mean } from './grading.js';
 import { time } from './resources.js';
 import { assertTeaches, ownStudent, roleOf, STAFF, wholeSchool } from './scopes.js';
 
 const examSchema = z
   .strictObject({
     title: text(150),
+    kind: z.enum(['DAILY', 'MIDTERM', 'FINAL']),
+    semester: z.number().int().min(1).max(2),
     subjectId: id,
     classId: id,
     date,
@@ -31,11 +34,7 @@ const answers = z.record(id, z.string().max(5000));
 const submitSchema = openSchema.extend({ answers });
 const saveSchema = submitSchema.extend({ leaves: z.number().int().min(0).max(100).default(0) });
 const essayScoreSchema = z.strictObject({ attemptId: id, questionId: id, score: z.number().int().min(0).max(100) });
-const toGradesSchema = z.strictObject({
-  component: z.enum(['ASSIGNMENT', 'MIDTERM', 'FINAL']),
-  semester: z.number().int().min(1).max(2),
-  overwrite: z.boolean().default(false),
-});
+const toGradesSchema = z.strictObject({ overwrite: z.boolean().default(false) });
 type ExamInput = z.infer<typeof examSchema>;
 
 /** Minutes after the end time in which a submission is still accepted, for slow connections. */
@@ -47,6 +46,8 @@ const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value
 const listView = {
   id: true,
   title: true,
+  kind: true,
+  semester: true,
   date: true,
   startTime: true,
   endTime: true,
@@ -97,10 +98,13 @@ const authored = (auth: AuthContext) => (roleOf(auth) === 'TEACHER' ? { ...whole
 const paper = { questions: { orderBy: { position: 'asc' }, include: { question: true } } } satisfies Prisma.ExamInclude;
 const person = { select: { fullName: true, studentNumber: true } } as const;
 
+type Now = Awaited<ReturnType<typeof schoolNow>>;
+const overAt = (now: Now, exam: { date: Date; endTime: string }) =>
+  day(now.today) > day(exam.date) || (day(now.today) === day(exam.date) && minutes(now.time) > minutes(exam.endTime) + GRACE_MINUTES);
+
 /** True once the window and its grace period are over. */
 async function isOver(tx: Tx, exam: { schoolId: string; date: Date; endTime: string }) {
-  const now = await schoolNow(tx, exam.schoolId);
-  return day(now.today) > day(exam.date) || (day(now.today) === day(exam.date) && minutes(now.time) > minutes(exam.endTime) + GRACE_MINUTES);
+  return overAt(await schoolNow(tx, exam.schoolId), exam);
 }
 
 @Controller('exams')
@@ -156,7 +160,7 @@ export class ExamsController {
     return this.db.run(tenant(auth), async (tx) => {
       const exam = await tx.exam.findFirst({
         where: { ...authored(auth), id: examId },
-        select: { id: true, title: true, subjectId: true, classId: true, date: true, startTime: true, endTime: true, questions: { orderBy: { position: 'asc' }, select: { questionId: true } } },
+        select: { id: true, title: true, kind: true, semester: true, subjectId: true, classId: true, date: true, startTime: true, endTime: true, questions: { orderBy: { position: 'asc' }, select: { questionId: true } } },
       });
       if (!exam) throw new NotFoundException('Ujian tidak ditemukan.');
       const { questions, date: when, ...rest } = exam;
@@ -257,8 +261,10 @@ export class ExamsController {
   }
 
   /**
-   * Copies the final scores into the grade book as one component, once the exam is over. Students whose essays are
-   * not marked yet are skipped. Different grades that already exist are only replaced when the caller says so.
+   * Copies the scores into the grade book once the exam is over: a UTS or UAS fills that column of the exam's
+   * semester, a daily exam fills the Harian column with the student's average over every daily exam of the
+   * subject that semester and year that is over. Students whose essays are not marked yet are skipped, and so
+   * are daily exams whose essays still wait. Different grades that already exist are only replaced on request.
    */
   @Roles(...STAFF)
   @Post(':id/to-grades')
@@ -269,17 +275,37 @@ export class ExamsController {
     return this.db.run(scope, async (tx) => {
       const exam = await tx.exam.findFirst({
         where: { ...authored(auth), id: examId },
-        select: { schoolId: true, date: true, endTime: true, subjectId: true, classId: true, schoolClass: { select: { academicYearId: true } } },
+        select: {
+          schoolId: true, kind: true, semester: true, date: true, endTime: true, subjectId: true, classId: true,
+          schoolClass: { select: { academicYearId: true } },
+        },
       });
       if (!exam) throw new NotFoundException('Ujian tidak ditemukan.');
       await assertTeaches(tx, auth, exam.subjectId, exam.classId);
-      if (!(await isOver(tx, exam))) throw new ConflictException('Hasil baru dapat dimasukkan ke nilai setelah ujian berakhir.');
+      const now = await schoolNow(tx, schoolId);
+      if (!overAt(now, exam)) throw new ConflictException('Hasil baru dapat dimasukkan ke nilai setelah ujian berakhir.');
+      const academicYearId = exam.schoolClass.academicYearId;
       const attempts = await tx.examAttempt.findMany({ where: { schoolId, examId }, select: { studentId: true, ...marked } });
-      const ready = attempts.flatMap((attempt) => {
+      let ready = attempts.flatMap((attempt) => {
         const { score } = outcome(attempt);
         return score === null ? [] : [{ studentId: attempt.studentId, score }];
       });
-      const key = { schoolId, subjectId: exam.subjectId, academicYearId: exam.schoolClass.academicYearId, semester: body.semester, component: body.component };
+      if (exam.kind === 'DAILY' && ready.length) {
+        const daily = await tx.exam.findMany({
+          where: { schoolId, kind: 'DAILY', subjectId: exam.subjectId, semester: exam.semester, schoolClass: { academicYearId } },
+          select: { id: true, date: true, endTime: true },
+        });
+        const counted = daily.filter((row) => overAt(now, row)).map((row) => row.id);
+        const all = await tx.examAttempt.findMany({
+          where: { schoolId, examId: { in: counted }, studentId: { in: ready.map((row) => row.studentId) } },
+          select: { studentId: true, ...marked },
+        });
+        ready = ready.map(({ studentId }) => ({
+          studentId,
+          score: mean(all.filter((row) => row.studentId === studentId).flatMap((row) => outcome(row).score ?? []))!,
+        }));
+      }
+      const key = { schoolId, subjectId: exam.subjectId, academicYearId, semester: exam.semester, component: exam.kind };
       const existing = await tx.grade.findMany({ where: { ...key, studentId: { in: ready.map((row) => row.studentId) } }, select: { studentId: true, score: true } });
       const differing = existing.filter((row) => row.score !== ready.find((entry) => entry.studentId === row.studentId)!.score).length;
       if (differing && !body.overwrite) {
@@ -294,7 +320,7 @@ export class ExamsController {
         });
       }
       await audit(tx, { ...actor(auth), action: 'grade.from_exam', targetType: 'exam', targetId: examId });
-      return { written: ready.length, waiting: attempts.length - ready.length, replaced: differing };
+      return { written: ready.length, waiting: attempts.length - ready.length, replaced: differing, component: exam.kind, semester: exam.semester };
     });
   }
 

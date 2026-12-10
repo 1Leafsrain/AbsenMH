@@ -95,20 +95,6 @@ export const resourcePages: Record<string, ResourceDef> = {
     fields: [{ name: 'code', label: 'Kode', required: true, max: 20 }, { name: 'name', label: 'Nama jurusan', required: true, max: 100 }],
     heading: (row) => row.name, badges: (row) => [row.code],
   },
-  'bank-soal': {
-    title: 'Bank Soal', description: 'Soal pilihan ganda dan esai. Untuk esai, kosongkan pilihan dan jawaban benar.', endpoint: '/questions',
-    view: STAFF, write: STAFF, noun: 'soal',
-    fields: [
-      subject, { ...grade, required: true },
-      { name: 'kind', label: 'Jenis soal', type: 'select', required: true, options: [['CHOICE', 'Pilihan ganda'], ['ESSAY', 'Esai']] },
-      { name: 'prompt', label: 'Pertanyaan', type: 'textarea', required: true, max: 2000 },
-      ...['A', 'B', 'C', 'D'].map((key): FieldDef => ({ name: `option${key}`, label: `Pilihan ${key} (pilihan ganda)`, max: 300 })),
-      { name: 'answer', label: 'Jawaban benar (pilihan ganda)', type: 'select', options: ['A', 'B', 'C', 'D'].map((key) => [key, key] as const) },
-    ],
-    heading: (row) => row.prompt,
-    badges: (row) => [row.subject.name, `Kelas ${row.gradeLevel}`, row.kind === 'ESSAY' && 'Esai'],
-    body: (row) => (row.kind === 'ESSAY' ? null : `A. ${row.optionA}\nB. ${row.optionB}\nC. ${row.optionC}\nD. ${row.optionD}\nJawaban: ${row.answer}`),
-  },
   'data-siswa': {
     title: 'Data Akademik & Non Akademik', description: 'Catatan per siswa. Guru melihat kelas perwaliannya; siswa dan orang tua melihat miliknya.', endpoint: '/student-records',
     view: EVERYONE, write: ADMIN, noun: 'catatan',

@@ -27,7 +27,7 @@ Tim meminta versi dasar modul sekolah dikembangkan: ubah/hapus kelas, jurusan, f
 ## Konsekuensi
 
 - Berkas memperbesar database serta ukuran dan lama backup/restore. Kuota membatasi tetapi tidak menghilangkan biaya itu; hitung ulang sebelum memilih penyedia database.
-- Penyimpanan draf ujian menambah satu tulisan per siswa kira-kira tiap 15 detik selama ujian. Belum diuji beban; jangan dipakai untuk ujian serentak yang penting sebelum diuji (skill `performance-load-testing`).
+- Penyimpanan draf ujian menambah satu tulisan per siswa kira-kira tiap 15 detik selama ujian. Belum diuji beban; jangan dipakai untuk ujian serentak yang penting sebelum diuji beban.
 - Foto siswa, jawaban, bukti bayar, dan data pendaftar adalah data pribadi, sebagian besar milik anak. Kebijakan retensi dan penghapusan dibutuhkan sebelum produksi.
 - Formulir publik adalah permukaan serangan baru. Batas kirim disimpan di memori proses.
 

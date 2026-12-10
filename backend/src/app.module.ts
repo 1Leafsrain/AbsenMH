@@ -20,6 +20,7 @@ import { AttendanceController } from './modules/attendance.controller.js';
 import { AdmissionController } from './modules/admission.controller.js';
 import { CanteenController } from './modules/canteen.controller.js';
 import { ExamsController } from './modules/exams.controller.js';
+import { QuestionSetsController } from './modules/question-sets.controller.js';
 import { GateController, GuardianMessagesController } from './modules/gate.controller.js';
 import { LessonCheckInController } from './modules/check-in.controller.js';
 import { GradesController } from './modules/grades.controller.js';
@@ -54,6 +55,7 @@ import { StudentsService } from './students/students.service.js';
     TeachersController,
     BulletinController,
     ExamsController,
+    QuestionSetsController,
     GradesController,
     SchoolLifeController,
     FilesController,

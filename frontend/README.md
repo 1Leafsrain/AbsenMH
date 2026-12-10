@@ -17,4 +17,3 @@ Aplikasi web Next.js (App Router), Tailwind CSS, shadcn/ui. Cara menjalankan ada
 - Logo, foto, dan hiasan per sekolah: taruh di `public/schools/<kode>/`, lalu daftarkan di `lib/branding.ts`. Tanpa itu dipakai gambar pengganti. Berkas di `public/schools/skas/` dipotong dari mockup; ganti dengan berkas asli dari sekolah sebelum dipakai di produksi.
 - Ukuran font dasar mengikuti lebar jendela (`app/globals.css`) agar proporsinya sama dengan mockup 1600 px.
 - Pembatasan menu dan halaman di web hanya untuk kenyamanan; hak akses ditegakkan API.
-- `AGENTS.md` dibuat otomatis oleh `next dev`. Isinya tidak mengalahkan [CLAUDE.md](../CLAUDE.md).

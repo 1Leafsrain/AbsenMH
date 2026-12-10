@@ -27,6 +27,6 @@ export async function gradingRules(tx: Tx, schoolId: string) {
   const weights: Weights =
     settings?.weightAssignment == null
       ? null
-      : { ASSIGNMENT: settings.weightAssignment, MIDTERM: settings.weightMidterm!, FINAL: settings.weightFinal! };
+      : { ASSIGNMENT: settings.weightAssignment, DAILY: settings.weightDaily!, MIDTERM: settings.weightMidterm!, FINAL: settings.weightFinal! };
   return { weights, passingScore: settings?.passingScore ?? DEFAULT_PASSING_SCORE, reportSigner: settings?.reportSigner ?? null };
 }

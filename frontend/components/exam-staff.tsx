@@ -2,11 +2,12 @@
 
 // What the author or an administrator sees of one exam: results, live supervision and essay marking.
 import { useEffect, useState } from 'react';
-import { Field, Form, Select, Status } from '@/components/ui-kit';
+import { Field, Form, Status } from '@/components/ui-kit';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, useApi } from '@/lib/api';
+import { type ExamKind, examKinds, gradeComponents } from '@/lib/grades';
 
 interface Person {
   studentId: string;
@@ -14,7 +15,7 @@ interface Person {
   studentNumber: string;
 }
 
-export function Results({ examId }: { examId: string }) {
+export function Results({ examId, kind, semester }: { examId: string; kind: ExamKind; semester: number }) {
   const { data, loading, error } = useApi<{
     rows: (Person & { submitted: boolean; score: number | null; correct: number | null; total: number | null; essaysWaiting?: number; collected?: boolean })[];
   }>(`/exams/${examId}/results`);
@@ -38,15 +39,16 @@ export function Results({ examId }: { examId: string }) {
           </TableBody>
         </Table>
       )}
-      {data && data.rows.some((row) => row.submitted) && <ToGrades examId={examId} />}
+      {data && data.rows.some((row) => row.submitted) && <ToGrades examId={examId} kind={kind} semester={semester} />}
     </div>
   );
 }
 
-/** Copies the finished scores into one component of the grade book. Different grades are replaced only on request. */
-function ToGrades({ examId }: { examId: string }) {
-  const [component, setComponent] = useState('MIDTERM');
-  const [semester, setSemester] = useState('1');
+/**
+ * Copies the finished scores into the grade book column of the exam's kind and semester. Different grades are
+ * replaced only on request.
+ */
+function ToGrades({ examId, kind, semester }: { examId: string; kind: ExamKind; semester: number }) {
   const [state, setState] = useState<{ busy?: boolean; message?: string; error?: string; canOverwrite?: boolean }>({});
 
   async function send(overwrite: boolean) {
@@ -54,7 +56,7 @@ function ToGrades({ examId }: { examId: string }) {
     try {
       const { data: done } = await api<{ written: number; waiting: number; replaced: number }>(`/exams/${examId}/to-grades`, {
         method: 'POST',
-        body: { component, semester: Number(semester), overwrite },
+        body: { overwrite },
       });
       const parts = [`${done.written} nilai disimpan`, done.replaced ? `${done.replaced} menggantikan nilai lama` : '', done.waiting ? `${done.waiting} siswa dilewati karena esainya belum dinilai` : ''];
       setState({ message: `${parts.filter(Boolean).join(', ')}.` });
@@ -67,20 +69,11 @@ function ToGrades({ examId }: { examId: string }) {
   return (
     <div className="mt-4 grid gap-3 border-t pt-3 text-sm">
       <p className="font-semibold">Masukkan ke buku nilai</p>
+      <p className="text-muted-foreground">
+        Masuk ke kolom <strong>{gradeComponents[kind]}</strong> semester {semester}, sesuai jenis ujian ({examKinds[kind]}).
+        {kind === 'DAILY' && ' Nilai harian adalah rata-rata semua Ujian Harian mata pelajaran ini pada semester yang sama yang sudah selesai, jadi ujian harian sebelumnya ikut dihitung.'}
+      </p>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="w-40">
-          <Select label="Komponen" value={component} onChange={(event) => setComponent(event.target.value)}>
-            <option value="ASSIGNMENT">Tugas</option>
-            <option value="MIDTERM">UTS</option>
-            <option value="FINAL">UAS</option>
-          </Select>
-        </div>
-        <div className="w-32">
-          <Select label="Semester" value={semester} onChange={(event) => setSemester(event.target.value)}>
-            <option value="1">1</option>
-            <option value="2">2</option>
-          </Select>
-        </div>
         <Button type="button" size="sm" disabled={state.busy} onClick={() => send(false)}>Masukkan ke nilai</Button>
         {state.canOverwrite && <Button type="button" size="sm" variant="destructive" disabled={state.busy} onClick={() => send(true)}>Timpa nilai yang berbeda</Button>}
       </div>

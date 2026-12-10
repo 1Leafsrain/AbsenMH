@@ -13,8 +13,7 @@ Memakai Prisma ORM 7. Saat implementasi, pin `prisma`, `@prisma/client`, dan dri
 ## Konsekuensi
 
 - Jangan memasang Prisma lewat tag `latest`; untuk paket `prisma` tag itu mengarah ke seri 8.
-- Skill `prisma-orm-setup` memakai Prisma 8 sebagai default untuk aplikasi baru. Di proyek ini ikuti jalur "earlier version" (Prisma 7) di skill tersebut.
-- Skill `prisma-cli` dan `prisma-client-api` ditulis untuk Prisma 7.
+- Panduan pemasangan Prisma terbaru memakai Prisma 8 sebagai default untuk aplikasi baru. Di proyek ini ikuti panduan Prisma 7.
 - Upgrade ke Prisma 8 memerlukan ADR baru.
 
 ## Alternatif

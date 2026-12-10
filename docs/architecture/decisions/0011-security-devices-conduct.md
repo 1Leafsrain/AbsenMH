@@ -5,7 +5,7 @@
 
 ## Konteks
 
-Daftar "belum ada" memuat verifikasi dua langkah (skill keamanan mewajibkan MFA untuk admin), lupa/reset kata sandi, absensi RFID dan Face ID, absensi guru, dan pelanggaran siswa. Perangkat belum dipilih dan Face ID menyangkut data biometrik anak, jadi bagian perangkat dibuat sebagai simulasi dan tempat pengait, bukan integrasi nyata.
+Daftar "belum ada" memuat verifikasi dua langkah (OWASP ASVS mewajibkan MFA untuk admin), lupa/reset kata sandi, absensi RFID dan Face ID, absensi guru, dan pelanggaran siswa. Perangkat belum dipilih dan Face ID menyangkut data biometrik anak, jadi bagian perangkat dibuat sebagai simulasi dan tempat pengait, bukan integrasi nyata.
 
 ## Keputusan
 

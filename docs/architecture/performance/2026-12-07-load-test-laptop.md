@@ -43,7 +43,7 @@ Tiap pengguna virtual memakai alamat klien sendiri (`X-Forwarded-For`) agar pemb
 
 ## Hasil
 
-SLO yang dipakai adalah usulan awal dari skill performa (baca p95 < 500 ms, tulis p95 < 1 s, galat < 1%), belum disepakati tim.
+SLO yang dipakai adalah usulan awal tim pengembang (baca p95 < 500 ms, tulis p95 < 1 s, galat < 1%), belum disepakati tim.
 
 | Skenario | Proses API | Pengguna aktif | Durasi | Permintaan/detik | Baca p50 / p95 / p99 | Tulis p95 | Gagal |
 |---|---|---|---|---|---|---|---|

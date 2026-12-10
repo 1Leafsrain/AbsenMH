@@ -84,7 +84,7 @@ export const options =
           admins: { ...ramp(share(0.01), chosen.rampUp, chosen.hold), exec: 'admin' },
         },
         thresholds: {
-          // Starting proposals from the performance skill; the team has not agreed them yet.
+          // Starting proposals; the team has not agreed them yet.
           'http_req_duration{kind:read}': ['p(95)<500'],
           'http_req_duration{kind:write}': ['p(95)<1000'],
           http_req_failed: ['rate<0.01'],

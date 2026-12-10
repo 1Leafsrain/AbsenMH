@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, useApi } from '@/lib/api';
 import { type Counts, percent, statusText } from '@/lib/attendance';
+import { gradeComponents } from '@/lib/grades';
 
-const components = { ASSIGNMENT: 'Tugas', MIDTERM: 'UTS', FINAL: 'UAS' } as const;
+const components = gradeComponents;
 type Component = keyof typeof components;
 
 interface Choices {
@@ -226,6 +227,7 @@ function GradingSettings({ onSaved }: { onSaved: () => void }) {
 
 interface Grading {
   weightAssignment: number | null;
+  weightDaily: number | null;
   weightMidterm: number | null;
   weightFinal: number | null;
   passingScore: number;
@@ -241,7 +243,7 @@ function GradingForm({ onSaved }: { onSaved: () => void }) {
       {data && (
         <>
           <p className="mb-3 text-sm text-muted-foreground">
-            Jumlah ketiga bobot harus 100. Kosongkan ketiganya untuk memakai rata-rata biasa. Perubahan berlaku juga untuk semester yang sudah lewat.
+            Jumlah keempat bobot harus 100. Kosongkan keempatnya untuk memakai rata-rata biasa. Nilai harian adalah rata-rata semua Ujian Harian pada semester itu. Perubahan berlaku juga untuk semester yang sudah lewat.
           </p>
           <Form
             key={JSON.stringify(data)}
@@ -258,6 +260,7 @@ function GradingForm({ onSaved }: { onSaved: () => void }) {
             }}
           >
             <Field label="Bobot tugas (%)" name="weightAssignment" type="number" min={0} max={100} defaultValue={data.weightAssignment ?? ''} />
+            <Field label="Bobot harian (%)" name="weightDaily" type="number" min={0} max={100} defaultValue={data.weightDaily ?? ''} />
             <Field label="Bobot UTS (%)" name="weightMidterm" type="number" min={0} max={100} defaultValue={data.weightMidterm ?? ''} />
             <Field label="Bobot UAS (%)" name="weightFinal" type="number" min={0} max={100} defaultValue={data.weightFinal ?? ''} />
             <Field label="Batas tuntas" name="passingScore" type="number" min={0} max={100} defaultValue={data.passingScore} />

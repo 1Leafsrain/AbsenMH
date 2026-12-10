@@ -14,6 +14,7 @@ const percent = z.number().int().min(0).max(100);
 const gradingSchema = z
   .strictObject({
     weightAssignment: percent.optional(),
+    weightDaily: percent.optional(),
     weightMidterm: percent.optional(),
     weightFinal: percent.optional(),
     passingScore: percent.optional(),
@@ -21,11 +22,11 @@ const gradingSchema = z
   })
   .refine(
     (value) => {
-      const weights = [value.weightAssignment, value.weightMidterm, value.weightFinal];
+      const weights = [value.weightAssignment, value.weightDaily, value.weightMidterm, value.weightFinal];
       if (weights.every((weight) => weight === undefined)) return true;
       return weights.every((weight) => weight !== undefined) && weights.reduce((sum, weight) => sum! + weight!, 0) === 100;
     },
-    { message: 'Isi ketiga bobot dengan jumlah 100, atau kosongkan semuanya.' },
+    { message: 'Isi keempat bobot (tugas, harian, UTS, UAS) dengan jumlah 100, atau kosongkan semuanya.' },
   );
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Jam harus berformat JJ:MM.');
 const attendanceSchema = z
@@ -71,6 +72,7 @@ export class SettingsController {
       const { weights, passingScore, reportSigner } = await gradingRules(tx, scope.schoolId);
       return {
         weightAssignment: weights?.ASSIGNMENT ?? null,
+        weightDaily: weights?.DAILY ?? null,
         weightMidterm: weights?.MIDTERM ?? null,
         weightFinal: weights?.FINAL ?? null,
         passingScore,
@@ -84,6 +86,7 @@ export class SettingsController {
   saveGrading(@Auth() auth: AuthContext, @Body({ schema: gradingSchema }) body: z.infer<typeof gradingSchema>) {
     return this.save(auth, 'settings.grading', {
       weightAssignment: body.weightAssignment ?? null,
+      weightDaily: body.weightDaily ?? null,
       weightMidterm: body.weightMidterm ?? null,
       weightFinal: body.weightFinal ?? null,
       passingScore: body.passingScore ?? null,

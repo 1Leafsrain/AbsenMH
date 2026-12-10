@@ -19,7 +19,7 @@ Sumber: PDF desain SMK As-Salafiyah Cirebon (tidak disimpan di repositori). Isin
 | Pengumuman / informasi sekolah (di gambar) | Sebagian | Teks, gambar, lampiran, notifikasi di aplikasi. Kiriman ke ponsel belum |
 | Tata tertib | Ada | |
 | Rekap kenaikan kelas, cetak absen, kirim WhatsApp ke wali | Sebagian | Rekap kehadiran (cetak, unduh Excel, di halaman kenaikan kelas); lembar absen terisi atau kosong; WhatsApp berupa tautan yang dikirim guru, ditambah antrean pesan otomatis dari gerbang yang pengirimannya masih simulasi |
-| Ujian sekolah: dashboard, bank soal, jadwal, hasil, nilai/leger, kartu ujian, login soal | Sebagian | Pilihan ganda dan esai dengan token, simpan otomatis, pantauan, bobot nilai, rapor. Mode offline penuh belum; belum diuji beban |
+| Ujian sekolah: dashboard, bank soal, jadwal, hasil, nilai/leger, kartu ujian, login soal | Sebagian | Bank soal per mata pelajaran berisi paket soal (pilihan ganda dan esai) yang dibuat seperti formulir; ujian bertoken dengan jenis Ujian Harian/UTS/UAS per semester, simpan otomatis, pantauan, nilai masuk ke kolom Tugas/Harian/UTS/UAS, bobot nilai, rapor. Mode offline penuh belum; belum diuji beban |
 | Arsip sekolah | Ada | Dokumen berupa tautan atau berkas (maks. 5 MB) |
 | Pemilihan ketua digital dan guru favorit | Ada | Rahasia; hasil setelah ditutup |
 | E-perpustakaan (e-book siswa, modul guru) | Ada | Tautan atau berkas; peminjaman buku cetak |
